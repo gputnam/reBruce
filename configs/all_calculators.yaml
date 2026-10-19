@@ -13,6 +13,8 @@ calculators:
   - type: ub_ccpi             # default variable: PionMomentum
   - type: t2k_nc1pi           # single 2D (p_pi, cos_theta_pi) measurement
   - type: minerva_3dqelike    # 3D (p_z, p_T, SumT_p) + p_z-marginalized branch
+  - type: minerva_3dqelike_le # same, unextrapolated LE ratio (no E_nu extrapolation)
+  - type: minerva_3dqelike_me # same, unextrapolated ME ratio
   # 3+1 sterile nu_mu disappearance (nu_mu + nu_mu-bar, CC and NC) at
   # IceCube PRL 133 201804 (2024) points, L fixed at 110 m for SBND and ICARUS:
   #   dm2lo   dm2 =  2.07 eV^2, sin^2(2th24) = 0.116  (95% CL contour, min dm2)

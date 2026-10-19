@@ -26,7 +26,7 @@ reference outputs are gone, skip step 3 and say so rather than silently passing.
 ./venv/bin/python -m pytest tests/ -q
 ```
 
-**Expect:** all pass. As of `flux_horn_nightmare` this is **108 tests**. A drop in count means tests were lost, not that things got faster.
+**Expect:** all pass. As of `minerva_3dqelike_le` / `_me` this is **128 tests**. A drop in count means tests were lost, not that things got faster.
 
 `test_write_output_stl_vectors` is skipped unless PyROOT is importable
 (`export PYTHONPATH=$(root-config --libdir)`); a run reporting `107 passed,
@@ -66,6 +66,8 @@ EOF
 | `jaesung_lowq2_pi_enhancement` | 15 |
 | `mec_bdt` | 13 |
 | `minerva_3dqelike` | 14 |
+| `minerva_3dqelike_le` | 14 |
+| `minerva_3dqelike_me` | 14 |
 | `pi_fsi_ha2025` | 4 |
 | `qe_zexp_mva_to_lqcd` | 13 |
 | `ccqe_xsec_corr` | 8 |
@@ -224,13 +226,13 @@ D=/Users/gputnam/Work/osc/sbn-rewgted-20-sBruce/sbn-rewgted-20
 ```
 
 **Expect:**
-- CV file: `15 calculators, 56 distinct branches, 4 MISSING` -- exactly
-  `true_parent_pdg`, `true_parent_dcy_mom_{x,y,z}` -- `blocked calculators (3 of 15)`
-  (the three flux calculators), `exit=1`, ending `run the other 11`. With
+- CV file: `17 calculators, 56 distinct branches, 4 MISSING` -- exactly
+  `true_parent_pdg`, `true_parent_dcy_mom_{x,y,z}` -- `blocked calculators (3 of 17)`
+  (the three flux calculators), `exit=1`, ending `run the other 14`. With
   `--test-shim` appended: a WARNING naming those four branches, then `all present`,
   `exit=0`.
-- Off-beam data: `35 MISSING`, `blocked calculators (15 of 15)`,
-  `runnable calculators (0 of 15): (none)`, `exit=1`, and the error line ends
+- Off-beam data: `35 MISSING`, `blocked calculators (17 of 17)`,
+  `runnable calculators (0 of 17): (none)`, `exit=1`, and the error line ends
   `no calculator can run on this file`.
 
 The off-beam file is a genuine missing-branch case in the real production — it has
@@ -289,12 +291,12 @@ done
 | fixture | missing | blocked | note |
 |---|---|---|---|
 | `good` | 0 | — | `all present`, exit 0 |
-| `drop_cpi` | 1 (`true_cpi_p`) | **3 of 15** | `jaesung_lowq2_pi_enhancement`, `ub_ccpi`, `t2k_nc1pi` |
-| `drop_prefsi_n` | 3 | **2 of 15** | `qe_zexp_mva_to_lqcd` and `ccqe_xsec_corr` (reads `genie_prefsi_n_px` for the nu-bar recoil neutron) |
-| `drop_cvwgt` | 1 (`cvwgt`) | **6 of 15** | the 9 survivors (incl. the three flux calculators, both `osc_sterile_ic2024*` and `ccqe_xsec_corr`) read no `cvwgt` |
+| `drop_cpi` | 1 (`true_cpi_p`) | **3 of 17** | `jaesung_lowq2_pi_enhancement`, `ub_ccpi`, `t2k_nc1pi` |
+| `drop_prefsi_n` | 3 | **2 of 17** | `qe_zexp_mva_to_lqcd` and `ccqe_xsec_corr` (reads `genie_prefsi_n_px` for the nu-bar recoil neutron) |
+| `drop_cvwgt` | 1 (`cvwgt`) | **8 of 17** | the 9 survivors (incl. the three flux calculators, both `osc_sterile_ic2024*` and `ccqe_xsec_corr`) read no `cvwgt` |
 
 Without `--test-shim`, each row also shows the 4 parent branches missing and
-the three flux calculators blocked (for example `drop_cvwgt` becomes 9 of 15).
+the three flux calculators blocked (for example `drop_cvwgt` becomes 11 of 17).
 
 Each failing case must end with a remedy, e.g.
 `re-run with --skip-incomplete to drop them and run the other 9`. A diagnosis with
@@ -308,8 +310,8 @@ Then check `--skip-incomplete` actually produces the reduced set:
   --skip-incomplete --test-shim 2>&1 | grep -E "dropping|wrote"
 ```
 
-**Expect:** `dropping 3 of 15 calculators (jaesung_lowq2_pi_enhancement, ub_ccpi,
-t2k_nc1pi)` and `wrote 23 cv/ps1 dials` (vs 33 for a complete run).
+**Expect:** `dropping 3 of 17 calculators (jaesung_lowq2_pi_enhancement, ub_ccpi,
+t2k_nc1pi)` and `wrote 27 cv/ps1 dials` (vs 37 for a complete run).
 
 ## 6. Structural errors: readable, not tracebacks
 

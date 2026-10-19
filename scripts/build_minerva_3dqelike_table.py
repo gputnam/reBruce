@@ -23,7 +23,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # columns copied through; w_BNB is renamed to the conventional "weight"
 COLUMNS = ["ipz", "ipt", "itp",
            "pz_lo", "pz_hi", "pt_lo", "pt_hi", "tp_lo", "tp_hi",
-           "w_LE", "w_ME", "w_BNB_raw", "weight", "w_BNB_err", "excluded"]
+           "w_LE", "w_ME", "w_BNB_raw", "weight", "w_BNB_err", "excluded",
+           "excluded_LE", "excluded_ME"]
 
 HEADER = """\
 # MINERvA LE/ME triple-differential QE-like cross section, extrapolated to the
@@ -61,6 +62,10 @@ HEADER = """\
 # data/model discrepancy transfers.  How the calculator maps BNB events into
 # this binning (the E_nu-relative p_z scaling) is documented in the top-level
 # README under `minerva_3dqelike`.
+#
+# excluded is the union over both beams (what the extrapolated `weight`
+# needs); excluded_LE / excluded_ME flag a bin unmeasured or without MC in
+# that beam alone, for the unextrapolated w_LE / w_ME weights.
 #
 # w_BNB_err: data total uncertainty (covariance diagonal) (+) MC stat,
 # propagated linearly through the extrapolation, LE/ME treated uncorrelated.
@@ -107,8 +112,11 @@ def main():
         w = csv.DictWriter(f, COLUMNS)
         w.writeheader()
         for r in rows:
-            out = {c: r[c] for c in COLUMNS if c != "weight"}
+            out = {c: r[c] for c in COLUMNS if c in r}
             out["weight"] = r["w_BNB"]
+            for b in ("LE", "ME"):
+                out[f"excluded_{b}"] = str(r[f"unmeasured_{b}"] == "True"
+                                           or r[f"no_mc_{b}"] == "True")
             w.writerow(out)
 
     print(f"wrote {args.out}: {len(rows)} bins "

@@ -65,10 +65,24 @@ Two weight branches are produced:
     file, it is NOT a fixed table: two files with different p_z spectra get
     slightly different marginalized weights.
 
+Unextrapolated variants: `minerva_3dqelike_le` and `minerva_3dqelike_me`
+apply the measured ratio of one beam directly,
+
+    w = w_LE = sigma_data_LE / sigma_AR23_LE   (or w_ME likewise),
+
+with no extrapolation in neutrino energy, as branches
+fdwgt_minerva_3dqelike_{le,me} (+ _pzmarg). Each maps BNB events into its
+own beam's frame (pz_ref defaults to that beam), and excludes only the bins
+unmeasured or without MC in that beam (data/ column excluded_{LE,ME}); the
+extrapolated weight excludes the union. The table's w_LE / w_ME are
+unclipped -- the global WEIGHT_CLIP applies, as for every calculator.
+
 Options:
-  pz_ref: "LE" (default) | "ME" | "none"
-          reference beam for the p_z scaling; "none" (scale 1.0) reproduces
-          the literal published binning, for reference/debugging only.
+  pz_ref: "LE" | "ME" | "none"
+          reference beam for the p_z scaling (default LE for the BNB
+          weight, else the calculator's own beam); "none" (scale 1.0)
+          reproduces the literal published binning, for reference/debugging
+          only.
   w_modes, divide_out_ff, branch, variable: as XSecMeasCalculator (w_modes
           defaults to nominal only for this calculator).
 """
@@ -91,9 +105,13 @@ MARG_SUFFIX = "_pzmarg"
 class MINERvA3DQELike(XSecMeasCalculator):
     calc_name = "minerva_3dqelike"
     default_variable = "pz_pt_sumtp"
+    # which weight of the table: BNB-extrapolated, or one beam's own ratio
+    beam = "BNB"
 
-    def __init__(self, pz_ref="LE", w_modes=("nominal",), branch=None,
+    def __init__(self, pz_ref=None, w_modes=("nominal",), branch=None,
                  **kwargs):
+        if pz_ref is None:
+            pz_ref = "LE" if self.beam == "BNB" else self.beam
         if pz_ref not in PZ_REF_ENERGY and pz_ref != "none":
             raise ValueError(
                 f"unknown pz_ref '{pz_ref}'; expected LE, ME or none")
@@ -101,18 +119,21 @@ class MINERvA3DQELike(XSecMeasCalculator):
         self.pz_scale = (1.0 if pz_ref == "none"
                          else E_BNB / PZ_REF_ENERGY[pz_ref])
         super().__init__(w_modes=w_modes,
-                         branch=branch or f"fdwgt_{self.calc_name}_bnb",
+                         branch=branch or self.default_branch(),
                          **kwargs)
         if self.variable != self.default_variable:
             raise ValueError(
-                "minerva_3dqelike has a single 3D (p_z, p_T, SumT_p) "
+                f"{self.calc_name} has a single 3D (p_z, p_T, SumT_p) "
                 f"measurement; variable must be '{self.default_variable}'")
+
+    def default_branch(self):
+        return f"fdwgt_{self.calc_name}_bnb"
 
     def table_branches(self):
         return list(MINERVA_QELIKE_BRANCHES)
 
     def load_table(self):
-        return load_minerva_3dqelike_table()
+        return load_minerva_3dqelike_table(self.beam)
 
     def signal_mask(self, a):
         return sig_minerva_qelike(a, self.pz_scale)
@@ -163,3 +184,20 @@ class MINERvA3DQELike(XSecMeasCalculator):
             print(f"    [{name}] {n_empty}/{den.size} (p_T, SumT_p) cells have "
                   f"no in-p_z-range events in this file; weight 1.0 there")
         return weights
+
+
+@register("minerva_3dqelike_le")
+class MINERvA3DQELikeLE(MINERvA3DQELike):
+    """Unextrapolated LE ratio w_LE (see module docstring)."""
+    calc_name = "minerva_3dqelike_le"
+    beam = "LE"
+
+    def default_branch(self):
+        return f"fdwgt_{self.calc_name}"
+
+
+@register("minerva_3dqelike_me")
+class MINERvA3DQELikeME(MINERvA3DQELikeLE):
+    """Unextrapolated ME ratio w_ME (see module docstring)."""
+    calc_name = "minerva_3dqelike_me"
+    beam = "ME"

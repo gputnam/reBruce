@@ -176,12 +176,25 @@ def load_t2k_table():
     return TableBins2D(bins, weights)
 
 
-def load_minerva_3dqelike_table():
-    """MINERvA LE/ME 3D QE-like (p_z, p_T, SumT_p) BNB-extrapolated weights.
+# weight column and exclusion flag of data/minerva_3dqelike_bnb.csv per beam:
+# BNB is the extrapolated weight (excluded in either beam), LE / ME the
+# unextrapolated per-beam ratios (excluded in that beam only)
+MINERVA_3DQELIKE_COLUMNS = {"BNB": ("weight", "excluded"),
+                            "LE": ("w_LE", "excluded_LE"),
+                            "ME": ("w_ME", "excluded_ME")}
 
+
+def load_minerva_3dqelike_table(beam="BNB"):
+    """MINERvA LE/ME 3D QE-like (p_z, p_T, SumT_p) weights.
+
+    beam: "BNB" (default) for the weights extrapolated to the BNB flux peak,
+    "LE" / "ME" for the unextrapolated sigma_data / sigma_AR23 of that beam.
     See data/minerva_3dqelike_bnb.csv (built by
     scripts/build_minerva_3dqelike_table.py) for provenance.
     """
+    if beam not in MINERVA_3DQELIKE_COLUMNS:
+        raise ValueError(f"unknown beam '{beam}'; expected BNB, LE or ME")
+    wcol, xcol = MINERVA_3DQELIKE_COLUMNS[beam]
     rows = _read_csv(os.path.join(DATA_DIR, "minerva_3dqelike_bnb.csv"))
 
     def edges(lo, hi):
@@ -195,5 +208,8 @@ def load_minerva_3dqelike_table():
     idx = [(int(r["ipz"]), int(r["ipt"]), int(r["itp"])) for r in rows]
     assert idx == sorted(idx) and idx[-1] == (nx - 1, ny - 1, nz - 1), \
         "minerva_3dqelike rows are not in (ipz, ipt, itp) order"
-    return TableGrid3D(x, y, z, [float(r["weight"]) for r in rows],
-                       excluded=[r["excluded"] == "True" for r in rows])
+    excluded = [r[xcol] == "True" for r in rows]
+    return TableGrid3D(x, y, z,
+                       [1.0 if ex else float(r[wcol])
+                        for r, ex in zip(rows, excluded)],
+                       excluded=excluded)

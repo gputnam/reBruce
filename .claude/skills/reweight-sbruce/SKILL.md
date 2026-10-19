@@ -20,7 +20,7 @@ Run everything from the repository root
 Parse the skill's free-form argument string as:
 
 - **first positional** — the input folder. Required. If absent, ask for it.
-- **`--config PATH`** — defaults to `configs/all_calculators.yaml` (all 15
+- **`--config PATH`** — defaults to `configs/all_calculators.yaml` (all 17
   calculators, all W modes; this is what the downstream analysis expects).
 - **`--output DIR`** — defaults to `output/<basename of the input folder>/`.
 - **`--stl-vectors`** — pass it through to `reweight.py` when the user asks for

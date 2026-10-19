@@ -448,6 +448,110 @@ def test_minerva_excluded_bins_are_unity():
     assert all(float(r["weight"]) == 1.0 for r in excluded)
 
 
+def _minerva_csv_rows():
+    import csv as _csv
+    import os as _os
+    path = _os.path.join(_os.path.dirname(__file__), "..", "data",
+                         "minerva_3dqelike_bnb.csv")
+    with open(path) as f:
+        return [r for r in _csv.DictReader(x for x in f
+                                           if not x.startswith("#"))]
+
+
+@pytest.mark.parametrize("beam, n_excluded", [("LE", 10), ("ME", 11)])
+def test_minerva_unextrapolated_tables(beam, n_excluded):
+    """LE / ME tables are the unclipped per-beam ratios, excluding only the
+    bins unmeasured or without MC in that beam."""
+    rows = _minerva_csv_rows()
+    t = load_minerva_3dqelike_table(beam)
+    assert t.shape == (5, 9, 10)
+    ex = np.array([r[f"excluded_{beam}"] == "True" for r in rows])
+    assert ex.sum() == n_excluded
+    np.testing.assert_array_equal(t.excluded, ex)
+    np.testing.assert_array_equal(
+        t.weights[~ex], [float(r[f"w_{beam}"]) for r, e in zip(rows, ex)
+                         if not e])
+    assert np.all(t.weights[ex] == 1.0)
+    # spot-check against MvA_LE_ME/results/weights_ptpzsumtp.csv
+    w0 = {"LE": 2.5042892005895014, "ME": 2.9613367934469172}[beam]
+    assert abs(t.weights[0] - w0) < 1e-12
+    # no extrapolation: nothing is clipped and nothing goes negative
+    assert np.all(t.weights > 0.0)
+
+
+def test_minerva_le_keeps_bin_without_me_mc():
+    """The one bin with LE MC but no ME MC is excluded from the extrapolated
+    weight (it needs both beams) but carries its measured w_LE."""
+    rows = _minerva_csv_rows()
+    i = [n for n, r in enumerate(rows)
+         if r["excluded"] == "True" and r["excluded_LE"] == "False"]
+    assert len(i) == 1
+    i = i[0]
+    assert load_minerva_3dqelike_table("BNB").weights[i] == 1.0
+    assert load_minerva_3dqelike_table("ME").weights[i] == 1.0
+    w_le = load_minerva_3dqelike_table("LE").weights[i]
+    assert w_le != 1.0 and abs(w_le - float(rows[i]["w_LE"])) < 1e-12
+
+
+def test_minerva_table_unknown_beam():
+    with pytest.raises(ValueError):
+        load_minerva_3dqelike_table("NuMI")
+
+
+def test_minerva_unextrapolated_calculators_frame_and_branches():
+    from fakedata.tki import E_ME_MINERVA
+    from fakedata.calculators.minerva_qelike import (MINERvA3DQELike,
+                                                     MINERvA3DQELikeLE,
+                                                     MINERvA3DQELikeME)
+    bnb, le, me = MINERvA3DQELike(), MINERvA3DQELikeLE(), MINERvA3DQELikeME()
+    assert bnb.branch == "fdwgt_minerva_3dqelike_bnb"
+    assert le.branch == "fdwgt_minerva_3dqelike_le"
+    assert me.branch == "fdwgt_minerva_3dqelike_me"
+    # each beam's weight is applied in its own E_nu-relative p_z frame
+    assert bnb.pz_scale == le.pz_scale == E_BNB / E_LE_MINERVA
+    assert me.pz_scale == E_BNB / E_ME_MINERVA
+    assert MINERvA3DQELikeME(pz_ref="LE").pz_scale == le.pz_scale
+
+
+@pytest.mark.parametrize("beam", ["LE", "ME"])
+def test_minerva_unextrapolated_known_event(beam):
+    """A signal event placed in the centre of 3D bin (ipz, ipt, itp) in the
+    beam's scaled frame gets that bin's w_beam; a non-signal copy gets 1;
+    an all-unfilled (-999) event gets 1."""
+    from fakedata.calculator import REGISTRY
+    from fakedata.calculators.minerva_qelike import MARG_SUFFIX
+    calc = REGISTRY[f"minerva_3dqelike_{beam.lower()}"]()
+    t = calc.load_table()
+    ipz, ipt, itp = 2, 1, 3
+    pz = 0.5 * (t.x_edges[ipz] + t.x_edges[ipz + 1]) * calc.pz_scale
+    pt = 0.5 * (t.y_edges[ipt] + t.y_edges[ipt + 1])
+    tp = 0.5 * (t.z_edges[itp] + t.z_edges[itp + 1])
+    mp = 0.938272081
+    pp = np.sqrt((tp + mp) ** 2 - mp ** 2)
+    p = np.hypot(pz, pt)
+    n = 3
+    a = {"true_isnc": np.array([0.0, 1.0, -999.0]),
+         "true_pdg": np.array([14.0, 14.0, -999.0]),
+         "true_mu_p": np.array([p, p, -999.0]),
+         "true_mu_dir_x": np.array([0.0, 0.0, -999.0]),
+         "true_mu_dir_y": np.array([pt / p, pt / p, -999.0]),
+         "true_mu_dir_z": np.array([pz / p, pz / p, -999.0]),
+         "true_p_p": np.array([pp, pp, -999.0]),
+         "true_p2_p": np.full(n, -999.0), "true_np": np.array([1.0, 1.0, -999.0]),
+         "true_npi": np.array([0.0, 0.0, -999.0]),
+         "true_npi0": np.array([0.0, 0.0, -999.0]),
+         "true_g_p": np.full(n, -999.0), "cvwgt": np.ones(n),
+         "genie_W": np.full(n, -999.0)}
+    out = calc.compute(_StubSBruce(a))
+    expect = t.weights[(ipz * 9 + ipt) * 10 + itp]
+    assert expect != 1.0
+    w = out[calc.branch]
+    assert abs(w[0] - expect) < 1e-12 and w[1] == 1.0 and w[2] == 1.0
+    # one in-range event: the marginalized cell weight is that bin's weight
+    wm = out[calc.branch + MARG_SUFFIX]
+    assert abs(wm[0] - expect) < 1e-12 and wm[1] == 1.0 and wm[2] == 1.0
+
+
 def test_minerva_pz_scaling():
     # p_z is treated relative to the neutrino energy: a measured edge p_z
     # corresponds at BNB to E_BNB * (p_z / E_LE)
@@ -544,13 +648,16 @@ def _minerva_sample(rng, n=4000):
     return _StubSBruce(a), scale
 
 
-def test_minerva_marginalized_reproduces_3d_yield_per_cell():
+@pytest.mark.parametrize("type_name", [
+    "minerva_3dqelike", "minerva_3dqelike_le", "minerva_3dqelike_me"])
+def test_minerva_marginalized_reproduces_3d_yield_per_cell(type_name):
     """The spectrum-weighted p_z average must preserve, in every
     (p_T, SumT_p) cell, the total yield the 3D weight lookup would give over
     this branch's own in-p_z-range population (no-theta signal)."""
     from fakedata.tki import sig_minerva_qelike
-    from fakedata.calculators.minerva_qelike import MARG_SUFFIX, MINERvA3DQELike
-    calc = MINERvA3DQELike()
+    from fakedata.calculator import REGISTRY
+    from fakedata.calculators.minerva_qelike import MARG_SUFFIX
+    calc = REGISTRY[type_name]()
     sb, _ = _minerva_sample(np.random.default_rng(7))
     wm = calc.compute(sb)[calc.branch + MARG_SUFFIX]
 
@@ -783,7 +890,7 @@ def _full_branch_stub(n=8, **overrides):
 
 def test_every_registered_calculator_declares_branches():
     calcs = _all_calcs()
-    assert len(calcs) == 15
+    assert len(calcs) == 17
     for c in calcs:
         b = c.branches_needed()
         assert isinstance(b, list) and b, c.type_name
@@ -815,7 +922,8 @@ def test_xsec_calculators_declare_cvwgt_and_genie_w():
     from fakedata.calculator import REGISTRY
 
     for name in ("ub_cc1p0pi", "ub_cc2p0pi", "ub_ccpi", "t2k_nc1pi",
-                 "minerva_3dqelike"):
+                 "minerva_3dqelike", "minerva_3dqelike_le",
+                 "minerva_3dqelike_me"):
         needed = set(REGISTRY[name]().branches_needed())
         assert {"cvwgt", "genie_W"} <= needed, name
 
@@ -847,7 +955,8 @@ class _RecordingSBruce(_StubSBruce):
 @pytest.mark.parametrize("type_name", [
     "mec_bdt", "qe_zexp_mva_to_lqcd", "pi_fsi_ha2025",
     "jaesung_lowq2_pi_enhancement", "ub_cc1p0pi", "ub_cc2p0pi", "ub_ccpi",
-    "t2k_nc1pi", "minerva_3dqelike",
+    "t2k_nc1pi", "minerva_3dqelike", "minerva_3dqelike_le",
+    "minerva_3dqelike_me",
     "flux_horn_current", "flux_horn_nightmare", "flux_hadron_production",
     "osc_sterile_ic2024", "osc_sterile_ic2024_unfolded", "ccqe_xsec_corr",
 ])
@@ -924,7 +1033,7 @@ def test_check_branches_cvwgt_blocks_nearly_everything():
                         "flux_horn_nightmare", "flux_hadron_production",
                         "osc_sterile_ic2024", "osc_sterile_ic2024_unfolded",
                         "ccqe_xsec_corr"}
-    assert len(blocked(report)) == 6
+    assert len(blocked(report)) == 8
 
 
 def test_format_branch_report_names_branches_and_calculators():
@@ -937,7 +1046,7 @@ def test_format_branch_report_names_branches_and_calculators():
     assert "MISSING" in txt
     assert "genie_prefsi_n_px" in txt and "true_cpi_p" in txt
     assert "qe_zexp_mva_to_lqcd" in txt
-    assert "blocked calculators (7 of 15)" in txt
+    assert "blocked calculators (7 of 17)" in txt
     assert "/some/file.root" in txt
 
     ok = format_branch_report(check_branches(_full_branch_stub(), calcs), "f")

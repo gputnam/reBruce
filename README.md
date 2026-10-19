@@ -133,6 +133,8 @@ calculators:
   - type: t2k_nc1pi       # single 2D (p_pi, cos_theta_pi) measurement
   - type: minerva_3dqelike                  # 2 branches: 3D + p_z-marginalized
     pz_ref: LE                              # default; p_z scaling reference
+  - type: minerva_3dqelike_le               # unextrapolated w_LE (pz_ref: LE)
+  - type: minerva_3dqelike_me               # unextrapolated w_ME (pz_ref: ME)
   - type: flux_hadron_production            # SW pi+ universe 387
     map: weight3                            # default: (E_nu, |p|, theta)
   - type: flux_horn_current                 # 174 -> 171.5 kA
@@ -507,6 +509,46 @@ cvwgt-weighted mean weight is ~0.90 (ICARUS) / ~0.93 (SBND). The
 extrapolation runs from [3.25, 5.85] GeV down to 0.7 GeV, far outside the
 lever arm: it is a linear trend estimate, not a measurement. The measurement
 is on CH, so applying it to argon assumes the discrepancy transfers.
+
+### `minerva_3dqelike_le`, `minerva_3dqelike_me` -> branches `fdwgt_minerva_3dqelike_{le,me}` (+ `_pzmarg`)
+The same measurement and machinery as `minerva_3dqelike` (same signal
+definition, the same two branches -- 3D lookup and p_z-marginalized), but
+applying **one beam's measured ratio directly, with no extrapolation in
+neutrino energy**:
+
+    w = w_LE = sigma_data_LE / sigma_AR23_LE     (minerva_3dqelike_le)
+    w = w_ME = sigma_data_ME / sigma_AR23_ME     (minerva_3dqelike_me)
+
+These bracket how much of the `minerva_3dqelike` effect is the
+extrapolation itself. Differences from the BNB-extrapolated weight:
+
+- **p_z frame follows the beam.** `pz_ref` defaults to the calculator's own
+  beam, so ME events are mapped with `pz_scale = E_BNB / E_ME = 0.1197`. The
+  measured window then is 0.180 - 0.539 GeV/c of detector p_z, against
+  0.323 - 0.969 for LE and BNB. Override with `pz_ref` as for `minerva_3dqelike`.
+- **Per-beam exclusion.** Only the bins unmeasured or without MC in *that*
+  beam are excluded (data/ columns `excluded_LE`, 10 bins, and `excluded_ME`,
+  11 bins). The extrapolated weight needs both beams and excludes the union.
+  The one bin with LE MC but no ME MC therefore carries its measured
+  w_LE = 0.153 here.
+- **No table clipping.** w_LE / w_ME are never negative (min 9e-5); one LE
+  bin (21.3, a low-AR23-rate corner) is capped by the global `WEIGHT_CLIP`.
+
+On the sbn-rewgted-25 CV MC (GUMP; cvwgt, clipped), the change in numu CC
+yield is:
+
+| branch | SBND | ICARUS |
+|---|---|---|
+| `fdwgt_minerva_3dqelike_bnb` | -7.8% | -10.8% |
+| `fdwgt_minerva_3dqelike_le` | -2.0% | -2.7% |
+| `fdwgt_minerva_3dqelike_me` | +5.8% | +5.9% |
+| `fdwgt_minerva_3dqelike_bnb_pzmarg` | -35.5% | -32.4% |
+| `fdwgt_minerva_3dqelike_le_pzmarg` | -14.0% | -12.6% |
+| `fdwgt_minerva_3dqelike_me_pzmarg` | +11.9% | +11.2% |
+
+The mean weight on reweighted events is 0.90 (LE) and 1.20 (ME), against 0.61
+(BNB) for the 3D branches in SBND. On average w_LE < w_ME, so the linear
+trend continued down to 0.7 GeV falls below both.
 
 [arXiv:2606.00745]: https://arxiv.org/abs/2606.00745
 

@@ -23,7 +23,7 @@ A FAIL is a finding to read, not a crash: no physics check aborts a script.
 | `ccqe_xsec_corr/` | Whether `cvwgt` already contains the CCQEXSecCorr correction that `ccqe_xsec_corr` applies. The event-by-event port check is the top-level `validate_ccqe_xsec_corr.py`, which needs PyROOT. |
 | `spp_lowq2/` | `jaesung_lowq2_pi_enhancement`: independent recomputation; `_postfsi` vs `_prefsi` signals; photon veto vs the reference `IsSPP`. |
 | `xsec_meas/` | `ub_cc1p0pi`, `ub_cc2p0pi`, `ub_ccpi`, `t2k_nc1pi`: bin and W-mode closure; signal definition vs the AR23 table builders; frame; `divide_out_ff`. |
-| `minerva_3dqelike/` | 3D lookup and p_z-marginalization closure; signal audit; frame migrations. |
+| `minerva_3dqelike/` | 3D lookup and p_z-marginalization closure; signal audit; frame migrations. Also `minerva_3dqelike_le` / `_me`: closure in their own p_z frames and comparison against the BNB-extrapolated weight (`beams_*`, `beam_scatter_*`, yield table). |
 | `osc_sterile/` | Both osc calculators: units; fixed 110 m vs per-event `baseline`; unfolded table vs the direct ratio. |
 
 Every new calculator should add a `validation/<name>/validate_<name>.py` here, as well as unit tests in `tests/test_units.py`. See "Writing a new calculator" in the top-level README.

@@ -28,6 +28,13 @@ checks:
                    (genie_prefsi_g excludes de-excitation photons); how much
                    in-range signal the de-excitation photons veto
   spectra          nominal vs weighted muon p_z, p_T, SumT_p of numu CC
+  beams            the unextrapolated minerva_3dqelike_le / _me weights
+                   against the BNB-extrapolated one: weighted/nominal of
+                   numu CC vs muon p_z, p_T, SumT_p and E_nu, for the 3D and
+                   _pzmarg branches, and per-event w_LE, w_ME vs w_BNB. Each
+                   LE / ME branch is also closed against an independent
+                   lookup in its own p_z frame (scale E_BNB / E_beam), and a
+                   table of reweighted share and yield change is written.
 
 Plus text checks: true_np > 2 share of the in-range signal (SumT_p
 under-counted); "no mesons" with counts carrying the G4ID/cryostat filter
@@ -68,6 +75,9 @@ BMG = B3D + "_pzmarg"
 CSV = os.path.join(HERE, "..", "..", "data", "minerva_3dqelike_bnb.csv")
 M_P = 0.938272081
 PZ_SCALE = 0.70 / 3.25          # E_BNB / E_LE (README)
+# unextrapolated per-beam calculators: (branch, table columns, p_z scale)
+BEAMS = {"LE": ("fdwgt_minerva_3dqelike_le", "w_LE", "excluded_LE", 0.70 / 3.25),
+         "ME": ("fdwgt_minerva_3dqelike_me", "w_ME", "excluded_ME", 0.70 / 5.85)}
 COS20 = np.cos(np.radians(20.0))
 
 BRANCHES = ["true_isnc", "true_pdg", "genie_mode", "cvwgt", "nu_E",
@@ -78,7 +88,7 @@ BRANCHES = ["true_isnc", "true_pdg", "genie_mode", "cvwgt", "nu_E",
             "genie_prefsi_g_px", "genie_prefsi_g_py", "genie_prefsi_g_pz"]
 
 
-def load_table():
+def load_table(wcol="weight", xcol="excluded"):
     with open(CSV) as f:
         rows = list(csv.DictReader(x for x in f if not x.startswith("#")))
     shape = tuple(1 + max(int(r[k]) for r in rows) for k in ("ipz", "ipt", "itp"))
@@ -87,8 +97,8 @@ def load_table():
     edges = [set(), set(), set()]
     for r in rows:
         i = (int(r["ipz"]), int(r["ipt"]), int(r["itp"]))
-        w[i] = float(r["weight"])
-        exc[i] = r["excluded"] == "True"
+        exc[i] = r[xcol] == "True"
+        w[i] = 1.0 if exc[i] else float(r[wcol])
         for k, ax in enumerate(("pz", "pt", "tp")):
             edges[k] |= {float(r[f"{ax}_lo"]), float(r[f"{ax}_hi"])}
     return [np.array(sorted(e)) for e in edges], w, exc
@@ -107,12 +117,32 @@ def lookup(edges, w, pz, pt, tp, sig):
     return out, ii, inb
 
 
-def process(sb, table):
+def ref_weights(edges, w, p, dx, dy, dz, sumtp, base, cv, scale):
+    """Independent 3D and p_z-marginalized weights in the frame p_z / scale."""
+    pz, pt = p * dz / scale, p * np.hypot(dx, dy)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        sig = base & (pz / np.hypot(pz, pt) > COS20)
+    w3, _, _ = lookup(edges, w, pz, pt, sumtp, sig)
+    _, ii, inb = lookup(edges, w, pz, pt, sumtp, base)
+    pop = np.zeros(w.shape)
+    np.add.at(pop, (ii[0][inb], ii[1][inb], ii[2][inb]), cv[inb])
+    den = pop.sum(0)
+    w2 = np.where(den > 0, (pop * w).sum(0) / np.where(den > 0, den, 1), 1.0)
+    in2 = base & (ii[1] >= 0) & (ii[2] >= 0)
+    wmg = np.ones(len(p))
+    wmg[in2] = w2[ii[1][in2], ii[2][in2]]
+    return w3, wmg
+
+
+def process(sb, table, beam_tables):
     edges, w, _ = table
     a = sb.arrays(BRANCHES)
     out = calculator.build({"type": "minerva_3dqelike"}).compute(sb)
     d = {k: np.asarray(v) for k, v in a.items()}
     d["w3d"], d["wmg"] = out[B3D], out[BMG]
+    for beam, (br, _, _, _) in BEAMS.items():
+        ob = calculator.build({"type": f"minerva_3dqelike_{beam.lower()}"}).compute(sb)
+        d[f"w3d_{beam}"], d[f"wmg_{beam}"] = ob[br], ob[br + "_pzmarg"]
     n = len(d["cvwgt"])
     p = a["true_mu_p"].astype(np.float64)
     dx, dy, dz = (a[f"true_mu_dir_{c}"].astype(np.float64) for c in "xyz")
@@ -129,6 +159,10 @@ def process(sb, table):
         cos_s = pz_det / np.hypot(pz_det, pt_det)
     sig = base & (cos_s > COS20)
     w3_ref, ii, inb = lookup(edges, w, pz_det, pt_det, sumtp, sig)
+    for beam, (_, _, _, scale) in BEAMS.items():
+        d[f"w3_ref_{beam}"], d[f"wmg_ref_{beam}"] = ref_weights(
+            beam_tables[beam][0], beam_tables[beam][1], p, dx, dy, dz, sumtp,
+            base, a["cvwgt"].astype(np.float64), scale)
 
     # p_z-marginalized, rebuilt here
     wnt, iint, inbnt = lookup(edges, w, pz_det, pt_det, sumtp, base)
@@ -323,15 +357,91 @@ def fig_spectra(d, det):
     return fig
 
 
+def fig_beams(d, det):
+    """weighted / nominal of numu CC for BNB-extrapolated vs LE vs ME."""
+    cv = d["cvwgt"]
+    m = d["pre"]
+    p = d["true_mu_p"].astype(np.float64)
+    specs = [(p * d["true_mu_dir_z"], "muon p_z (det, unscaled) [GeV/c]", np.linspace(-0.5, 2.0, 51)),
+             (d["pt"], "muon p_T [GeV/c]", np.linspace(0, 1.2, 49)),
+             (d["sumtp"], "SumT_p [GeV]", np.linspace(0, 0.9, 46)),
+             (d["nu_E"].astype(np.float64), "E_nu [GeV]", np.linspace(0, 3.0, 61))]
+    lo, hi = calculator.WEIGHT_CLIP
+    fig, axs = plt.subplots(3, 4, figsize=(18, 9), sharex="col",
+                            gridspec_kw=dict(height_ratios=[2, 1, 1]))
+    for c, (x, xl, bins) in enumerate(specs):
+        h0, _ = np.histogram(x[m], bins, weights=cv[m])
+        axs[0, c].stairs(h0, bins, color=INK2, lw=2, label="nominal")
+        for r, kind in ((1, "w3d"), (2, "wmg")):
+            for col, (lab, suf) in zip(C, (("BNB extrap.", ""), ("LE", "_LE"), ("ME", "_ME"))):
+                w = np.clip(d[kind + suf], lo, hi)
+                h1, _ = np.histogram(x[m], bins, weights=(cv * w)[m])
+                if r == 1:
+                    axs[0, c].stairs(h1, bins, color=col, lw=1.5, label=f"{lab} 3D")
+                axs[r, c].stairs(np.divide(h1, h0, out=np.full(len(h0), np.nan), where=h0 > 0),
+                                 bins, color=col, lw=1.5, label=lab, baseline=None)
+            axs[r, c].axhline(1.0, color=INK2, lw=0.8, ls=":")
+            axs[r, c].set_ylabel(f"w/nom ({'3D' if r == 1 else 'pzmarg'})")
+        axs[2, c].set_xlabel(xl)
+    axs[0, 0].set_ylabel("numu CC events (cvwgt)")
+    axs[0, 0].legend(fontsize=8)
+    axs[1, 0].legend(fontsize=8)
+    fig.suptitle(f"{det}: MINERvA weights, BNB-extrapolated vs unextrapolated LE / ME", color=INK)
+    fig.tight_layout()
+    return fig
+
+
+def fig_beam_scatter(d, det):
+    """Per-event w_LE, w_ME vs w_BNB where either weight is applied."""
+    cv = d["cvwgt"]
+    lo, hi = calculator.WEIGHT_CLIP
+    fig, axs = plt.subplots(2, 2, figsize=(11, 10))
+    bins = np.linspace(0, 4, 81)
+    for r, kind in enumerate(("w3d", "wmg")):
+        wb = np.clip(d[kind], lo, hi)
+        for c, beam in enumerate(("LE", "ME")):
+            wx = np.clip(d[f"{kind}_{beam}"], lo, hi)
+            m = (wb != 1) | (wx != 1)
+            ax = axs[r, c]
+            h, _, _ = np.histogram2d(wb[m], wx[m], [bins, bins], weights=cv[m])
+            ax.pcolormesh(bins, bins, h.T, norm=LogNorm(vmin=max(h[h > 0].min(), 1e-3)) if np.any(h > 0) else None,
+                          cmap="viridis")
+            ax.plot([0, 4], [0, 4], color=INK2, lw=0.8, ls=":")
+            ax.set_xlabel(f"w_BNB ({'3D' if r == 0 else 'pzmarg'}, clipped)")
+            ax.set_ylabel(f"w_{beam} ({'3D' if r == 0 else 'pzmarg'}, clipped)")
+            ax.set_title(f"{m.sum()} events with either w != 1", fontsize=9)
+    fig.suptitle(f"{det}: per-event unextrapolated vs extrapolated weight (cvwgt)", color=INK)
+    fig.tight_layout()
+    return fig
+
+
+def beam_table(out, d):
+    """Reweighted share, mean in-domain weight and yield change, per branch."""
+    cv = d["cvwgt"]
+    m = d["pre"]
+    lo, hi = calculator.WEIGHT_CLIP
+    out.text("  BNB-extrapolated vs unextrapolated (numu CC, cvwgt, clipped to "
+             f"[{lo:g}, {hi:g}]):")
+    out.text(f"    {'branch':<36} {'w != 1':>8} {'<w> | w!=1':>11} {'yield':>8}")
+    for kind, tag in (("w3d", ""), ("wmg", "_pzmarg")):
+        for beam, suf in (("bnb", ""), ("le", "_LE"), ("me", "_ME")):
+            w = np.clip(d[kind + suf], lo, hi)
+            dom = m & (d[kind + suf] != 1)
+            mean = (cv * w)[dom].sum() / max(cv[dom].sum(), 1e-12)
+            dy = (cv * w)[m].sum() / cv[m].sum() - 1
+            out.text(f"    fdwgt_minerva_3dqelike_{beam + tag:<14} "
+                     f"{100 * cv[dom].sum() / cv[m].sum():7.1f}% {mean:11.3f} {100 * dy:+7.2f}%")
+
+
 # ---------------------------------------------------------------- main
 
 def pc(m, cv, base):
     return f"{m.sum()} ({100 * cv[m].sum() / max(cv[base].sum(), 1e-12):.2f}% cvwgt)"
 
 
-def run_det(out, det, files, table):
+def run_det(out, det, files, table, beam_tables):
     CELLS.clear()
-    d = common.load(files, process, table)
+    d = common.load(files, process, table, beam_tables)
     cells = list(CELLS)
     cv = d["cvwgt"]
     out.text(f"== {det}: {len(files)} files, {len(cv)} slices")
@@ -348,12 +458,40 @@ def run_det(out, det, files, table):
     near = np.zeros(len(cv), bool)
     for x, e in zip((d["pz"], d["pt"], d["sumtp"]), table[0]):
         near |= np.min(np.abs(np.nan_to_num(x)[:, None] - e[None, :]), axis=1) < 1e-6
+    # ... and the ME frame's p_z (LE shares the frame of d["pz"])
+    pz_me = d["pz"] * PZ_SCALE / BEAMS["ME"][3]
+    near |= np.min(np.abs(np.nan_to_num(pz_me)[:, None] - table[0][0][None, :]), axis=1) < 1e-6
     for lab, wc, wr in (("3D", d["w3d"], d["w3_ref"]), ("pzmarg", d["wmg"], d["wmg_ref"])):
         bad = np.abs(wc - wr) > 1e-9
         out.check(not np.any(bad & ~near),
                   f"{lab}: calculator == independent lookup: {np.sum(bad & ~near)} "
                   f"mismatches away from edges, {np.sum(bad & near)} within 1e-6 of a "
                   f"bin edge (float32 vs float64), max |dw| {np.max(np.abs(wc - wr)):.1e}")
+    # an edge event binned differently changes the file's p_z spectrum, so
+    # for _pzmarg every event in its (file, p_T, SumT_p) cell(s) -- either
+    # side of the edge -- is edge-affected, not only the event itself
+    near_cell = np.zeros(len(cv), bool)
+    e = d["base"] & near
+    ipt_all, itp_all = axis_idx(d["pt"], table[0][1]), axis_idx(d["sumtp"], table[0][2])
+    for f_, x1, x2 in zip(d["_file"][e], d["pt"][e], d["sumtp"][e]):
+        for dpt in (-1e-6, 1e-6):
+            for dtp in (-1e-6, 1e-6):
+                near_cell |= ((d["_file"] == f_)
+                              & (ipt_all == axis_idx(np.array([x1 + dpt]), table[0][1])[0])
+                              & (itp_all == axis_idx(np.array([x2 + dtp]), table[0][2])[0]))
+    for beam in BEAMS:
+        for lab, k in (("3D", "w3d"), ("pzmarg", "wmg")):
+            ref = {"w3d": "w3_ref", "wmg": "wmg_ref"}[k]
+            bad = np.abs(d[f"{k}_{beam}"] - d[f"{ref}_{beam}"]) > 1e-9
+            nr = near if k == "w3d" else near | near_cell
+            out.check(not np.any(bad & ~nr),
+                      f"{beam} {lab}: calculator == independent lookup "
+                      f"(own p_z frame): {np.sum(bad & ~nr)} mismatches away "
+                      f"from edges, {np.sum(bad & nr)} at / sharing a file cell "
+                      "with an event within 1e-6 of an edge")
+        leak = ~numucc & ((d[f"w3d_{beam}"] != 1) | (d[f"wmg_{beam}"] != 1))
+        out.check(leak.sum() == 0, f"{beam}: no weight outside numu CC ({leak.sum()} slices)")
+    beam_table(out, d)
     out.check(d["mg_close"].max() < 1e-9, f"pzmarg: per-cell yield closure per file "
               f"(max rel {d['mg_close'].max():.1e})")
     out.text(f"    empty (p_T, SumT_p) cells per file: "
@@ -415,7 +553,9 @@ def run_det(out, det, files, table):
             "closure": fig_closure(det, cells),
             "theta_frame": ft,
             "photon_veto": fig_photon(d, det),
-            "spectra": fig_spectra(d, det)}
+            "spectra": fig_spectra(d, det),
+            "beams": fig_beams(d, det),
+            "beam_scatter": fig_beam_scatter(d, det)}
     for k, f in figs.items():
         out.save(f, f"{k}_{det}")
     out.text("")
@@ -426,8 +566,9 @@ def main():
     out = common.Output(NAME, "minerva_3dqelike validation "
                               "(validation/minerva_3dqelike/validate_minerva.py)")
     table = load_table()
+    beam_tables = {b: load_table(wc, xc) for b, (_, wc, xc, _) in BEAMS.items()}
     for det, files in common.files_by_detector(args).items():
-        run_det(out, det, files, table)
+        run_det(out, det, files, table, beam_tables)
     return out.close()
 
 
