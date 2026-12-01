@@ -2,7 +2,10 @@
 
 | File | Contents | Provenance |
 |---|---|---|
-| `mec_bdt_susav2_to_valencia.json` | hep_ml GBReweighter (200 trees, lr 0.1, 8 features) trained to reweight AR23/SuSAv2 CCMEC (pp pre-FSI states) to exclusive-Valencia 2p2h, ICARUS-BNB numu on C12 | copied from `PROfit/MEC-BDT-WGT/models/ICARUS_mockBNB_numuC12_SuSAv2_to_newValencia_2p2h_pp_states_bdtreweighter.json` (originally trained by Zihao Lin; rsynced from icarusgpvm03.fnal.gov) |
+| `mec_bdt_valencia_exc2p2h_pp.json` | hep_ml GBReweighter (200 trees, lr 0.1, 8 features) reweighting AR23/SuSAv2 CCMEC pre-FSI **pp** events to exclusive-Valencia 2p2h, ICARUS BNB numu on C12; `JSON_PP_REWEIGHTER_PATH` of nusystematics `ValenciaExc2p2h_reweight.ToolConfig.fcl` | Zihao Lin; copied from icarusgpvm03:`/exp/icarus/data/users/zihaolin/MC_outputs/bdtreweighters_json/ICARUS_BNB_numu_C12_SuSAv2_to_ValenciaExclusive_2p2h_pp_bdtreweighter.json` (md5 4364c95cbce8456869fbbb007ba799d3) |
+| `mec_bdt_valencia_exc2p2h_pn.json` | as above, for pre-FSI **pn** events (features: proton, neutron, muon); `JSON_PN_REWEIGHTER_PATH` | same directory, `ICARUS_BNB_numu_C12_SuSAv2_to_ValenciaExclusive_2p2h_pn_bdtreweighter.json` (md5 34c1e40ec527edc95a2302f97ef3114b) |
+
+The previous pp-only model (`ICARUS_mockBNB_numuC12_SuSAv2_to_newValencia_2p2h_pp_states_bdtreweighter.json`) now lives in `tests/mec_bdt_pp_legacy_model.json`. It is kept only as the anchor for the PROfit json_reweighter regression fixture `tests/bdt_fixture.json`.
 | `ub_cc1p0pi_xsec.csv` | MicroBooNE CC1mu1p0pi xsec / AR23 weights, PRL 131 101802 (2023) | built by `fake-data-studies/build_ub_cc1p0pi_reweight.py` from the NUISANCE data release + AR23 GHEP sample |
 | `ub_cc2p0pi_xsec.csv` | MicroBooNE CC1mu2p0pi xsec / AR23 weights, PLB 872 140052 (2026) | built by `fake-data-studies/build_ub_cc2p0pi_reweight.py` |
 | `ub_ccpi_xsec.csv` | MicroBooNE CC1pi+- xsec / AR23 weights, PRD 113 032007 (2026) | built by `fake-data-studies/build_ub_ccpi_reweight.py` |

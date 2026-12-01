@@ -171,21 +171,37 @@ value list off the `_sigma` suffix, on friend trees as well as the main chain.
 ## Calculators
 
 ### `mec_bdt` -> branch `fdwgt_mec_bdt`
-Reweights numu CC MEC events (`genie_mode == 10`) from AR23/SuSAv2 to the
-exclusive-Valencia 2p2h model using a BDT (hep_ml GBReweighter, from
-PROfit/MEC-BDT-WGT) evaluated on **GENIE pre-FSI** kinematics: the two
-pre-FSI protons and the muon in the reaction frame (neutrino along +z, muon
-pT along -y). The sBruce `genie_prefsi_*` momenta are already stored in a
-nu/lepton frame; the conversion to the BDT frame is a sign flip of the y
-components. Applies only to events with a pre-FSI pp nucleon pair (matching
-the BDT's training selection). Raw BDT weights are first capped at
-`raw_cap` (default 10, the upper `WEIGHT_CLIP`): the BDT extrapolates wildly
-on rare out-of-distribution events (one ICARUS CV event has a raw weight of
-7.3e7), and uncapped, that one event would set the per-file scale and push
-every other MEC event in its file to ~1e-5. Weights are then normalized per
-input file so the cvwgt-weighted mean over reweighted events is exactly 1
-(shape-only; MEC rate unchanged). Options: `normalize: per-file | none |
-fixed` (+ `norm_scale`), `raw_cap` (`null` disables).
+Port of the nusystematics `ValenciaExc2p2hReweighter` (release/sbn3, fcl
+`ValenciaExc2p2h_reweight.ToolConfig.fcl`). It reweights numu CC MEC events
+(`genie_mode == 10`) from AR23/SuSAv2 to the exclusive-Valencia 2p2h model
+using one BDT for each pre-FSI nucleon pair (hep_ml GBReweighter, Zihao Lin).
+Each BDT is evaluated on **GENIE pre-FSI** kinematics: the two nucleons and
+the muon in the reaction frame (neutrino along +z, muon pT along -y).
+
+- **pp** events (two pre-FSI protons): N1 is the higher-KE proton and N2 the
+  other proton.
+- **pn** events (one proton and one neutron): N1 is the proton and N2 the
+  neutron.
+
+The sBruce `genie_prefsi_*` momenta are already stored in a nu/lepton frame,
+so the conversion to the BDT frame is a sign flip of the y components. The
+weight is `exp(BDT) * SCALE_FACTOR`, using the fcl values
+`scale_factor_pp: 2.4642` and `scale_factor_pn: 1.6863`. These were chosen by
+the BDT authors so that sum(w) = N over the SuSAv2 training sample of each
+channel, which means the reweight also changes the MEC rate. As in the tool,
+there is no internal cap and no per-file normalization; the driver
+`WEIGHT_CLIP` still applies.
+
+Every other event gets weight 1, including numubar, NC and nue MEC. The
+nusystematics response `1 + d (w - 1)` for d in [0, 1] is exactly the
+two-knot cv/ps1 dial written here.
+
+There is one known difference. nusystematics reads the GHEP record in
+detector coordinates, while sBruce (and the training samples) use the
+neutrino frame, a sub-degree rotation for the BNB.
+
+Options: `model_pp`, `model_pn` (JSON paths), `scale_factor_pp`,
+`scale_factor_pn`.
 
 ### `qe_zexp_mva_to_lqcd` -> branch `fdwgt_qe_zexp_mva_to_lqcd`
 Reweights the axial form factor of numu and numubar CC QE events from the MINERvA
@@ -748,8 +764,7 @@ Every produced weight branch is clipped to the module-level configuration
 `fakedata.calculator.WEIGHT_CLIP`, default `(0, 10)`. The driver applies it
 after each calculator runs (and reports how many events were clipped); the
 W-tercile machinery applies the same range internally. In practice the cap
-mainly tames rare out-of-distribution MEC BDT weights (raw values up to
-O(1000) were observed on the ICARUS CV files) and extreme W-tercile
+mainly tames rare out-of-distribution MEC BDT weights and extreme W-tercile
 enhancements. Clipping happens after any calculator-internal normalization,
 so clipped events slightly break that calculator's closure. To change the
 range, edit the constant or set it before running:

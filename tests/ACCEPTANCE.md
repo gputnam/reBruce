@@ -64,7 +64,7 @@ EOF
 | calculator | branches |
 |---|---|
 | `jaesung_lowq2_pi_enhancement` | 15 |
-| `mec_bdt` | 13 |
+| `mec_bdt` | 18 |
 | `minerva_3dqelike` | 14 |
 | `minerva_3dqelike_le` | 14 |
 | `minerva_3dqelike_me` | 14 |

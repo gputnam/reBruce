@@ -59,23 +59,22 @@ def test_bba07_q2_zero_limits():
 
 # ---------------------------------------------------------------------------
 # BDT inference (regression fixture generated from the reference
-# json_reweighter implementation in PROfit/MEC-BDT-WGT)
+# json_reweighter implementation in PROfit/MEC-BDT-WGT, on the legacy pp-only
+# model kept in tests/ for that purpose)
 # ---------------------------------------------------------------------------
 
 def test_bdt_regression():
     with open(os.path.join(os.path.dirname(__file__), "bdt_fixture.json")) as f:
         fix = json.load(f)
     model = GBReweighterJSON(
-        os.path.join(os.path.dirname(__file__), "..", "data",
-                     "mec_bdt_susav2_to_valencia.json"))
+        os.path.join(os.path.dirname(__file__), "mec_bdt_pp_legacy_model.json"))
     w = model.predict_weights(np.array(fix["features"]))
     assert np.array_equal(w, np.array(fix["weights"]))
 
 
 def test_bdt_rejects_nonfinite():
     model = GBReweighterJSON(
-        os.path.join(os.path.dirname(__file__), "..", "data",
-                     "mec_bdt_susav2_to_valencia.json"))
+        os.path.join(os.path.dirname(__file__), "mec_bdt_pp_legacy_model.json"))
     x = np.zeros((1, 8))
     x[0, 3] = np.nan
     with pytest.raises(ValueError):
@@ -354,34 +353,106 @@ def test_ub_cc2p0pi_signal_ignores_proton_count():
     assert list(sig_cc2p0pi(a)) == [True, True, False, True, False]
 
 
-def test_mec_bdt_raw_cap_protects_normalization():
-    """One out-of-distribution raw BDT weight must not set the per-file
-    scale for every other event."""
+def test_bdt_rejects_bad_header(tmp_path):
+    with open(os.path.join(os.path.dirname(__file__),
+                           "mec_bdt_pp_legacy_model.json")) as f:
+        model = json.load(f)
+    model["input_precision"] = "float64"
+    p = tmp_path / "bad.json"
+    p.write_text(json.dumps(model))
+    with pytest.raises(ValueError):
+        GBReweighterJSON(str(p))
+
+
+def test_mec_bdt_shipped_models_load():
     from fakedata.calculators.mec_bdt import MECBDTCalculator
+    calc = MECBDTCalculator()
+    for m in (calc.model_pp, calc.model_pn):
+        assert m.n_features == 8
+        w = m.predict_weights(np.zeros((1, 8)) + 0.1)
+        assert np.all(np.isfinite(w)) and np.all(w > 0)
+    assert calc.scale_factor_pp == 2.4642 and calc.scale_factor_pn == 1.6863
 
-    class _Model:
-        def predict_weights(self, feats):
-            w = np.full(len(feats), 2.0)
-            w[0] = 7.3e7
-            return w
 
-    n = 100
-    a = {b: np.full(n, 0.3) for b in
-         ["genie_prefsi_lep_px", "genie_prefsi_lep_py", "genie_prefsi_lep_pz",
-          "genie_prefsi_p_px", "genie_prefsi_p_py", "genie_prefsi_p_pz",
-          "genie_prefsi_p2_px", "genie_prefsi_p2_py", "genie_prefsi_p2_pz"]}
-    a.update(genie_mode=np.full(n, 10.0), true_isnc=np.zeros(n),
-             true_pdg=np.full(n, 14), cvwgt=np.ones(n))
+class _RecModel:
+    """Stub BDT: weight = constant, records the features it was fed."""
+
+    def __init__(self, w):
+        self.w, self.seen = w, None
+
+    def predict_weights(self, feats):
+        self.seen = np.array(feats)
+        return np.full(len(feats), self.w)
+
+
+def _mec_arrays():
+    """Events: 0 pp, 1 pn, 2 nn, 3 numubar pp, 4 NC pp, 5 QE pp, 6 pp no lep."""
+    from fakedata.calculators.mec_bdt import PARTICLES
+    n = 7
+    a = {f"genie_prefsi_{s}_p{c}": np.full(n, -999.0)
+         for s in PARTICLES for c in "xyz"}
+    def put(i, s, v):
+        for c, x in zip("xyz", v):
+            a[f"genie_prefsi_{s}_p{c}"][i] = x
+    for i in range(n):
+        put(i, "lep", (0.0, 0.3, 0.5))
+    for i in (0, 3, 4, 5, 6):
+        put(i, "p", (0.1, 0.2, 0.4))
+        put(i, "p2", (0.05, -0.1, 0.2))
+    put(1, "p", (0.1, 0.2, 0.4))
+    put(1, "n", (-0.2, 0.15, 0.3))
+    put(2, "n", (0.1, 0.1, 0.1))
+    put(2, "n2", (0.1, 0.1, 0.1))
+    for c in "xyz":
+        a[f"genie_prefsi_lep_p{c}"][6] = -999.0
+    a.update(genie_mode=np.array([10, 10, 10, 10, 10, 0, 10], dtype=float),
+             true_isnc=np.array([0, 0, 0, 0, 1, 0, 0]),
+             true_pdg=np.array([14, 14, 14, -14, 14, 14, 14]))
+    return a
+
+
+def test_mec_bdt_channels_and_scale_factors():
+    from fakedata.calculators.mec_bdt import MECBDTCalculator
     calc = MECBDTCalculator.__new__(MECBDTCalculator)
-    calc.branch, calc.normalize, calc.norm_scale = "w", "per-file", None
-    calc.model = _Model()
-    calc.raw_cap = 10.0
-    w = calc.compute(_StubSBruce(a))["w"]
-    assert np.isclose(w.mean(), 1.0)
-    assert np.allclose(w[1:], w[1])            # the rest share one weight
-    assert 0.5 < w[1] < 1.0                    # not driven to ~0
-    calc.raw_cap = None
-    assert calc.compute(_StubSBruce(a))["w"][1] < 1e-5   # the failure mode
+    calc.branch = "w"
+    calc.model_pp, calc.model_pn = _RecModel(2.0), _RecModel(3.0)
+    calc.scale_factor_pp, calc.scale_factor_pn = 2.4642, 1.6863
+    w = calc.compute(_StubSBruce(_mec_arrays()))["w"]
+    assert np.allclose(w, [2.0 * 2.4642, 3.0 * 1.6863, 1, 1, 1, 1, 1])
+    # reaction-frame features: y flipped; pp = [p, p2, mu], pn = [p, n, mu]
+    assert np.allclose(calc.model_pp.seen,
+                       [[0.1, -0.2, 0.4, 0.05, 0.1, 0.2, -0.3, 0.5]])
+    assert np.allclose(calc.model_pn.seen,
+                       [[0.1, -0.2, 0.4, -0.2, -0.15, 0.3, -0.3, 0.5]])
+
+
+def test_mec_bdt_features_match_tool_rotation():
+    """The y flip equals the nusystematics BDTFeaturesWrapper rotation for any
+    muon azimuth, once momenta are expressed in the nu/lepton frame."""
+    from fakedata.calculators.mec_bdt import features
+    rng = np.random.default_rng(1)
+    mu, n1, n2 = (rng.normal(size=(50, 3)) for _ in range(3))
+    phi = np.arctan2(mu[:, 1], mu[:, 0])
+
+    def tool(mu, n1, n2):
+        out = []
+        for m, a, b in zip(mu, n1, n2):
+            mpy = -np.hypot(m[0], m[1])
+            vy = (m[0] / mpy, m[1] / mpy)
+            vx = (-vy[1], vy[0])
+            out.append([a[0] * vx[0] + a[1] * vx[1], a[0] * vy[0] + a[1] * vy[1], a[2],
+                        b[0] * vx[0] + b[1] * vx[1], b[0] * vy[0] + b[1] * vy[1], b[2],
+                        mpy, m[2]])
+        return np.array(out)
+
+    # rotate into the sBruce frame: lepton pT along +y, x = y cross z
+    ang = np.pi / 2 - phi
+    c, s = np.cos(ang), np.sin(ang)
+    def rot(v):
+        return np.stack([c * v[:, 0] - s * v[:, 1], s * v[:, 0] + c * v[:, 1],
+                         v[:, 2]], axis=1)
+    assert np.allclose(rot(mu)[:, 0], 0.0)
+    assert np.allclose(features(rot(mu), rot(n1), rot(n2)), tool(mu, n1, n2))
 
 
 # ---------------------------------------------------------------------------
@@ -1011,7 +1082,7 @@ def test_check_branches_reports_missing_in_declared_order():
     report = check_branches(sb, calcs)
     bad = {c.type_name: missing for c, missing in blocked(report)}
     assert set(bad) == {"qe_zexp_mva_to_lqcd", "jaesung_lowq2_pi_enhancement",
-                        "ub_cc1p0pi", "ub_cc2p0pi",
+                        "mec_bdt", "ub_cc1p0pi", "ub_cc2p0pi",
                         "ub_ccpi", "t2k_nc1pi", "ccqe_xsec_corr"}
     assert bad["qe_zexp_mva_to_lqcd"] == ["genie_prefsi_n_px"]
     assert bad["t2k_nc1pi"] == ["true_cpi_p"]
@@ -1022,7 +1093,7 @@ def test_check_branches_reports_missing_in_declared_order():
 
 
 def test_check_branches_cvwgt_blocks_nearly_everything():
-    """cvwgt is read by every calculator except the nine that need no
+    """cvwgt is read by every calculator except the ten that need no
     per-file normalization or W-tercile population."""
     from fakedata.calculator import blocked, check_branches
 
@@ -1032,8 +1103,8 @@ def test_check_branches_cvwgt_blocks_nearly_everything():
                         "qe_zexp_mva_to_lqcd", "flux_horn_current",
                         "flux_horn_nightmare", "flux_hadron_production",
                         "osc_sterile_ic2024", "osc_sterile_ic2024_unfolded",
-                        "ccqe_xsec_corr"}
-    assert len(blocked(report)) == 8
+                        "ccqe_xsec_corr", "mec_bdt"}
+    assert len(blocked(report)) == 7
 
 
 def test_format_branch_report_names_branches_and_calculators():
@@ -1046,7 +1117,7 @@ def test_format_branch_report_names_branches_and_calculators():
     assert "MISSING" in txt
     assert "genie_prefsi_n_px" in txt and "true_cpi_p" in txt
     assert "qe_zexp_mva_to_lqcd" in txt
-    assert "blocked calculators (7 of 17)" in txt
+    assert "blocked calculators (8 of 17)" in txt
     assert "/some/file.root" in txt
 
     ok = format_branch_report(check_branches(_full_branch_stub(), calcs), "f")

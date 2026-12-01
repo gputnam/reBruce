@@ -1,6 +1,7 @@
 """Pure-numpy inference for hep_ml GBReweighter models exported to JSON.
 
-Reimplements PROfit/MEC-BDT-WGT/BDTReweight/json_reweighter.py (format
+Reimplements PROfit/MEC-BDT-WGT/BDTReweight/json_reweighter.py and its C++
+twin nusystematics utility/BDTReweighter_json.hh (format
 "hep_ml_gb_reweighter", version 1) with vectorized tree traversal:
 
     score(x)  = initial_step + learning_rate * sum_trees leaf_value(tree, x)
@@ -28,6 +29,12 @@ class GBReweighterJSON:
             raise ValueError(f"unexpected model format: {model.get('format')}")
         if model.get("format_version") != 1:
             raise ValueError(f"unexpected format_version: {model.get('format_version')}")
+        # header contract enforced by nusystematics utility/BDTReweighter_json.hh
+        for key, want in (("input_precision", "float32"),
+                          ("threshold_precision", "float64"),
+                          ("non_finite_policy", "reject")):
+            if model.get(key) != want:
+                raise ValueError(f"unexpected {key}: {model.get(key)!r} (want {want!r})")
 
         self.n_features = int(model["n_features"])
         self.learning_rate = float(model["learning_rate"])

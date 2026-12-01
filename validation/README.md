@@ -18,7 +18,7 @@ A FAIL is a finding to read, not a crash: no physics check aborts a script.
 |---|---|
 | `inputs/` | **What the sBruce branches mean.** GENIE knob response per (flavour, CC/NC, `genie_mode`); knob sigma-label orientation; sentinels on cosmic slices; energy branches; pre-FSI frame and recomputed q0 / q3 / W; detector z vs the neutrino direction; counts vs leading-particle branches; de-excitation photons; baseline, `cvwgt` per mode, duplicate truth matches. |
 | `pion_fsi/` | `pi_fsi_ha2025`: FSI code -> fate against GENIE's Fr*_pi knobs; fate closure vs the hA tables. This check found the code-3/4 bug fixed in 6ab14e8. |
-| `mec_bdt/` | `mec_bdt`: frame conversion against the training code; features; per-file normalization; comparison with the nusystematics SuSAv2 -> Valencia q0 knobs. |
+| `mec_bdt/` | `mec_bdt`: pp + pn weights against an independent port of the nusystematics ValenciaExc2p2hReweighter (+ BDTReweighter_json.hh); JSONs vs training CSVs; fcl scale factors vs N/sum(w); features per channel; comparison with the SuSAv2 -> Valencia q0 knobs. |
 | `qe_zexp/` | `qe_zexp_mva_to_lqcd`: domain; weight vs Q2; ZExp knob label orientation; `cvwgt` containing deuterium -> MINERvA. |
 | `ccqe_xsec_corr/` | Whether `cvwgt` already contains the CCQEXSecCorr correction that `ccqe_xsec_corr` applies. The event-by-event port check is the top-level `validate_ccqe_xsec_corr.py`, which needs PyROOT. |
 | `spp_lowq2/` | `jaesung_lowq2_pi_enhancement`: independent recomputation; `_postfsi` vs `_prefsi` signals; photon veto vs the reference `IsSPP`. |

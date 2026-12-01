@@ -41,8 +41,8 @@ def dedup(*branch_lists):
 # internally). Module-level configuration: adjust with e.g.
 # `fakedata.calculator.WEIGHT_CLIP = (0, 50)` before running.
 # Note: clipping happens after any calculator-internal normalization, so a
-# clipped event slightly breaks that calculator's closure (e.g. the MEC BDT
-# per-file shape normalization).
+# clipped event slightly breaks that calculator's closure (e.g. a W-tercile
+# normalization).
 WEIGHT_CLIP = (0.0, 10.0)
 
 REGISTRY = {}
