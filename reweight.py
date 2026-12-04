@@ -63,8 +63,11 @@ GENIE event-record (pre-FSI) kinematics [GeV], -999 when unfilled:
     genie_q0, genie_q3          energy/3-momentum transfer (lab); the
                                 (q0, q3) of the ccqe_xsec_corr maps
     genie_W                     GENIE-convention W (on-shell nucleon at rest)
-    genie_pmiss, genie_emiss    struck-nucleon |p| and removal energy
-                                (cross-checks for the Nieves QE evaluation)
+    genie_pmiss, genie_emiss    struck-nucleon |p| [GeV/c] and removal energy
+                                (cross-checks for the Nieves QE evaluation);
+                                genie_pmiss is the ar23_to_ar25_pmiss variable
+                                (GENIE's initial hit-nucleon |p|, filled for
+                                every QE event; AR23 LFG ends at ~0.31 GeV/c)
     genie_prefsi_{lep,p,p2,n}_{px,py,pz}
                                 pre-FSI particle 3-momenta in the nu/lepton
                                 frame (z = nu direction, lepton pT along +y;

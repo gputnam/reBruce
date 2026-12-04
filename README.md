@@ -123,6 +123,7 @@ calculators:
   - type: qe_zexp_mva_to_lqcd
   - type: ccqe_xsec_corr                    # v3_04_02a -> v3_06_02 CCQE bugfix
     flavors: [14, -14, 12, -12]             # default: all four
+  - type: ar23_to_ar25_pmiss                # CC QE pmiss shape, AR23 -> AR25
   - type: jaesung_lowq2_pi_enhancement       # 2 branches: _postfsi + _prefsi
   - type: ub_cc1p0pi
     variable: dpt_dat                       # default; any CSV observable works
@@ -315,6 +316,56 @@ The mean moves by +0.013, almost all of it (+0.0126) from the one-map
 events.
 
 [ccqecorr]: https://github.com/NuSystematics/nusystematics/blob/develop/src/nusystematics/systproviders/CCQEXSecCorr_tool.cc
+
+### `ar23_to_ar25_pmiss` -> branch `fdwgt_ar23_to_ar25_pmiss`
+Reweights the CC QE struck-nucleon momentum distribution (`genie_pmiss`, GeV/c)
+from GENIE **AR23_20i_00_000** to **AR25_20i_00_000**:
+
+- AR23 models the 40Ar ground state as a local Fermi gas, with a
+  spectral-function-like removal energy.
+- AR25 is the SBN tune. It uses the JLab-based 40Ar spectral function.
+
+Only the bulk is weighted, pmiss < 0.3 GeV/c, and only its **shape**:
+
+    w(pmiss) = h_AR25(pmiss) / h_AR23(pmiss)
+
+Both histograms are unit-normalised on [0, 0.3) GeV/c, so the CC QE yield
+below 0.3 GeV/c is unchanged.
+
+- **Above 0.3 GeV/c:** AR25's tail (about 4% of AR25 QE) is neglected.
+  AR23 events there (0.15%) get weight 1.
+- **Per nucleon:** ν (hit neutron) and ν̄ (hit proton) have separate
+  weights; nu_e / nu_e-bar use the same columns.
+- **ν weight:** about 1.35 at 100–150 MeV/c, falling to 0.44 at
+  260–270 MeV/c.
+- **ν̄ weight:** about 1.12 at 110–160 MeV/c, falling to 0.66 at
+  240–250 MeV/c. Its last bin, 250–300 MeV/c, has w = 1.93. That bin holds
+  AR25's yield past AR23's proton Fermi edge, which AR23 cannot reproduce
+  bin by bin.
+
+**Domain:** CC QE (`genie_mode == 0`, `true_isnc == 0`), `flavors` option
+(default ±14, ±12), filled `genie_pmiss` < 0.3 GeV/c. Weight 1 elsewhere. There is no
+target-nucleus branch, so every QE event is weighted as if on argon.
+
+**Data:** `data/ar23_to_ar25_pmiss.csv` is built by
+`scripts/build_ar23_to_ar25_pmiss_table.py` from GENIE samples:
+- GENIE v3_06_02_sbn4, the `SBNSoftware/Generator` tag that contains the
+  newest SBN branch.
+- CCQE on 40Ar in the BNB flux, 200k nu_mu and 100k nu_mu-bar per tune.
+
+`AR23_AR25_pmiss/README.md` has the provenance and the job scripts, and
+`AR23_AR25_pmiss/ar23_ar25_pmiss_{numu,numubar}.png` show the AR23, AR25 and AR23-weighted
+distributions.
+
+**Validation:** `validation/ar23_to_ar25_pmiss/`. On the `sbn-rewgted-20` CV MC:
+- Weights are exactly 1 outside the domain, and an independent table lookup
+  matches the calculator.
+- The cvwgt-weighted QE yield below 0.3 GeV/c changes by +1.0% (SBND) and
+  +1.3% (ICARUS). It is not exactly conserved because the selection and
+  cvwgt sculpt the selected sample.
+- The selected AR23 `genie_pmiss` shape agrees with the standalone GENIE AR23
+  sample, and the weighted shape with AR25, to within 14% per merged bin.
+  The residual is the same selection sculpting in both comparisons.
 
 ### `pi_fsi_ha2025` -> branch `fdwgt_pi_fsi_ha2025`
 Reweights the INTRANUKE pion FSI fate fractions from hA2018 to hA2025:
@@ -837,6 +888,8 @@ data/                  BDT model, measurement weight tables, flux and CCQE
 configs/               example configs
 scripts/               offline builders of the data/ tables and the
                        hard-coded osc_sterile_ic2024_unfolded table
+AR23_AR25_pmiss/       GENIE AR23/AR25 samples behind ar23_to_ar25_pmiss
+                       (job scripts, provenance, histograms, plot)
 tests/                 pytest unit tests
 validation/            per-calculator validation plots and checks
                        (validation/README.md; plots are gitignored)

@@ -6,6 +6,7 @@ calculators:
   - type: mec_bdt
   - type: qe_zexp_mva_to_lqcd
   - type: ccqe_xsec_corr      # GENIE v3_04_02a -> v3_06_02 CCQE bugfix (nusystematics CCQEXSecCorr)
+  - type: ar23_to_ar25_pmiss  # CC QE pmiss < 300 MeV/c shape: AR23 LFG -> AR25 40Ar spectral function
   - type: pi_fsi_ha2025
   - type: jaesung_lowq2_pi_enhancement   # 2 branches: _postfsi + _prefsi
   - type: ub_cc1p0pi          # default variable: dpt_dat (2D DeltaAlphaT x DeltaPT)

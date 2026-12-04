@@ -226,13 +226,13 @@ D=/Users/gputnam/Work/osc/sbn-rewgted-20-sBruce/sbn-rewgted-20
 ```
 
 **Expect:**
-- CV file: `17 calculators, 56 distinct branches, 4 MISSING` -- exactly
-  `true_parent_pdg`, `true_parent_dcy_mom_{x,y,z}` -- `blocked calculators (3 of 17)`
-  (the three flux calculators), `exit=1`, ending `run the other 14`. With
+- CV file: `18 calculators, 60 distinct branches, 4 MISSING` -- exactly
+  `true_parent_pdg`, `true_parent_dcy_mom_{x,y,z}` -- `blocked calculators (3 of 18)`
+  (the three flux calculators), `exit=1`, ending `run the other 15`. With
   `--test-shim` appended: a WARNING naming those four branches, then `all present`,
   `exit=0`.
-- Off-beam data: `35 MISSING`, `blocked calculators (17 of 17)`,
-  `runnable calculators (0 of 17): (none)`, `exit=1`, and the error line ends
+- Off-beam data: `39 MISSING`, `blocked calculators (18 of 18)`,
+  `runnable calculators (0 of 18): (none)`, `exit=1`, and the error line ends
   `no calculator can run on this file`.
 
 The off-beam file is a genuine missing-branch case in the real production — it has
@@ -291,15 +291,15 @@ done
 | fixture | missing | blocked | note |
 |---|---|---|---|
 | `good` | 0 | — | `all present`, exit 0 |
-| `drop_cpi` | 1 (`true_cpi_p`) | **3 of 17** | `jaesung_lowq2_pi_enhancement`, `ub_ccpi`, `t2k_nc1pi` |
-| `drop_prefsi_n` | 3 | **2 of 17** | `qe_zexp_mva_to_lqcd` and `ccqe_xsec_corr` (reads `genie_prefsi_n_px` for the nu-bar recoil neutron) |
-| `drop_cvwgt` | 1 (`cvwgt`) | **8 of 17** | the 9 survivors (incl. the three flux calculators, both `osc_sterile_ic2024*` and `ccqe_xsec_corr`) read no `cvwgt` |
+| `drop_cpi` | 1 (`true_cpi_p`) | **3 of 18** | `jaesung_lowq2_pi_enhancement`, `ub_ccpi`, `t2k_nc1pi` |
+| `drop_prefsi_n` | 3 | **2 of 18** | `qe_zexp_mva_to_lqcd` and `ccqe_xsec_corr` (reads `genie_prefsi_n_px` for the nu-bar recoil neutron) |
+| `drop_cvwgt` | 1 (`cvwgt`) | **8 of 18** | the 10 survivors (incl. the three flux calculators, both `osc_sterile_ic2024*`, `ccqe_xsec_corr` and `ar23_to_ar25_pmiss`) read no `cvwgt` |
 
 Without `--test-shim`, each row also shows the 4 parent branches missing and
-the three flux calculators blocked (for example `drop_cvwgt` becomes 11 of 17).
+the three flux calculators blocked (for example `drop_cvwgt` becomes 11 of 18).
 
 Each failing case must end with a remedy, e.g.
-`re-run with --skip-incomplete to drop them and run the other 9`. A diagnosis with
+`re-run with --skip-incomplete to drop them and run the other 10`. A diagnosis with
 no next step is a regression — that was a review finding.
 
 Then check `--skip-incomplete` actually produces the reduced set:
@@ -310,8 +310,8 @@ Then check `--skip-incomplete` actually produces the reduced set:
   --skip-incomplete --test-shim 2>&1 | grep -E "dropping|wrote"
 ```
 
-**Expect:** `dropping 3 of 17 calculators (jaesung_lowq2_pi_enhancement, ub_ccpi,
-t2k_nc1pi)` and `wrote 27 cv/ps1 dials` (vs 37 for a complete run).
+**Expect:** `dropping 3 of 18 calculators (jaesung_lowq2_pi_enhancement, ub_ccpi,
+t2k_nc1pi)` and `wrote 28 cv/ps1 dials` (vs 38 for a complete run).
 
 ## 6. Structural errors: readable, not tracebacks
 

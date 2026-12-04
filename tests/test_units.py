@@ -961,7 +961,7 @@ def _full_branch_stub(n=8, **overrides):
 
 def test_every_registered_calculator_declares_branches():
     calcs = _all_calcs()
-    assert len(calcs) == 17
+    assert len(calcs) == 18
     for c in calcs:
         b = c.branches_needed()
         assert isinstance(b, list) and b, c.type_name
@@ -1030,6 +1030,7 @@ class _RecordingSBruce(_StubSBruce):
     "minerva_3dqelike_me",
     "flux_horn_current", "flux_horn_nightmare", "flux_hadron_production",
     "osc_sterile_ic2024", "osc_sterile_ic2024_unfolded", "ccqe_xsec_corr",
+    "ar23_to_ar25_pmiss",
 ])
 def test_compute_reads_only_declared_branches(type_name):
     """The anti-drift test: what compute() loads must be what it declares.
@@ -1093,7 +1094,7 @@ def test_check_branches_reports_missing_in_declared_order():
 
 
 def test_check_branches_cvwgt_blocks_nearly_everything():
-    """cvwgt is read by every calculator except the ten that need no
+    """cvwgt is read by every calculator except the eleven that need no
     per-file normalization or W-tercile population."""
     from fakedata.calculator import blocked, check_branches
 
@@ -1103,7 +1104,7 @@ def test_check_branches_cvwgt_blocks_nearly_everything():
                         "qe_zexp_mva_to_lqcd", "flux_horn_current",
                         "flux_horn_nightmare", "flux_hadron_production",
                         "osc_sterile_ic2024", "osc_sterile_ic2024_unfolded",
-                        "ccqe_xsec_corr", "mec_bdt"}
+                        "ccqe_xsec_corr", "mec_bdt", "ar23_to_ar25_pmiss"}
     assert len(blocked(report)) == 7
 
 
@@ -1117,7 +1118,7 @@ def test_format_branch_report_names_branches_and_calculators():
     assert "MISSING" in txt
     assert "genie_prefsi_n_px" in txt and "true_cpi_p" in txt
     assert "qe_zexp_mva_to_lqcd" in txt
-    assert "blocked calculators (8 of 17)" in txt
+    assert "blocked calculators (8 of 18)" in txt
     assert "/some/file.root" in txt
 
     ok = format_branch_report(check_branches(_full_branch_stub(), calcs), "f")
@@ -1755,3 +1756,60 @@ def test_ccqe_vendored_maps():
     # bin (q3 60, q0 30), 0-based inner indices, at a grid point
     q3, q0 = 0.007 * 60.5, 0.007 * 30.5
     assert maps.weight([14], [0.70], [q0], [q3])[0] == min(v[60, 30], 30.0)
+
+
+# ---------------------------------------------------------------------------
+# ar23_to_ar25_pmiss (AR23 -> AR25 CC QE pmiss shape)
+
+def _pmiss_toy_table(tmp_path):
+    p = tmp_path / "pmiss.csv"
+    p.write_text("# toy\npmiss_lo,pmiss_hi,w_nu,w_nubar,err_nu,err_nubar\n"
+                 "0.00,0.10,1.50,2.00,0,0\n"
+                 "0.10,0.20,1.20,1.10,0,0\n"
+                 "0.20,0.30,0.50,0.40,0,0\n")
+    return str(p)
+
+
+def test_ar23_to_ar25_pmiss_toy_lookup_and_domain(tmp_path):
+    from fakedata.calculators.ar23_to_ar25_pmiss import AR23ToAR25Pmiss
+
+    calc = AR23ToAR25Pmiss(table=_pmiss_toy_table(tmp_path))
+    a = {
+        #                QE   QE   QE    QE   QE    QE  MEC  QE(NC) QE   QE   cosmic
+        "genie_mode":  [0,   0,   0,    0,   0,    0,  10,  0,     0,   0,   -999],
+        "true_isnc":   [0,   0,   0,    0,   0,    0,   0,  1,     0,   0,   0],
+        "true_pdg":    [14,  14, -14,   12, -12,   14,  14, 14,    14,  16,  -1],
+        "genie_pmiss": [0.05, 0.15, 0.25, 0.10, 0.0, 0.30, 0.15, 0.15, -999, 0.15, 0.15],
+    }
+    a = {k: np.array(v, dtype=np.float64) for k, v in a.items()}
+    w = calc.compute(_StubSBruce(a))["fdwgt_ar23_to_ar25_pmiss"]
+    np.testing.assert_array_equal(
+        w, [1.5, 1.2, 0.4, 1.2, 2.0,     # nu / nu-bar columns, bin edges
+            1.0,                         # at the 0.3 GeV/c edge: tail, weight 1
+            1.0, 1.0, 1.0, 1.0, 1.0])    # MEC, NC, -999, nu_tau, cosmic
+
+
+def test_ar23_to_ar25_pmiss_real_table_is_shape_only():
+    """sum_i h23_i w_i == 1 over the window, using the AR23 fine histograms
+    the table was built from (AR23_AR25_pmiss/results/pmiss_hists.csv)."""
+    from fakedata.calculators.ar23_to_ar25_pmiss import (DEFAULT_TABLE,
+                                                         load_table)
+
+    edges, w_nu, w_nubar = load_table()
+    assert edges[0] == 0.0 and abs(edges[-1] - 0.3) < 1e-9
+    assert np.all(np.isfinite(w_nu)) and np.all(w_nu > 0)
+    assert np.all(np.isfinite(w_nubar)) and np.all(w_nubar > 0)
+    hist = os.path.join(os.path.dirname(DEFAULT_TABLE), "..",
+                        "AR23_AR25_pmiss", "results", "pmiss_hists.csv")
+    h = np.genfromtxt(hist, delimiter=",", names=True)
+    meta = json.load(open(os.path.join(os.path.dirname(hist),
+                                       "build_meta.json")))
+    probes = (("all",) if meta["pooled"] else ("nu", "nubar"))
+    for pr in probes:
+        cols = ["AR23_nu", "AR23_nubar"] if pr == "all" else [f"AR23_{pr}"]
+        c = sum(h[k] for k in cols)
+        win = h["pmiss_lo"] < 0.3 - 1e-9
+        merged = np.add.reduceat(c[win], np.searchsorted(
+            np.round(h["pmiss_lo"][win], 3), np.round(edges[:-1], 3)))
+        ww = w_nu if pr in ("all", "nu") else w_nubar
+        assert abs(np.sum(merged / merged.sum() * ww) - 1.0) < 1e-4, pr
