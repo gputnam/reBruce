@@ -961,7 +961,7 @@ def _full_branch_stub(n=8, **overrides):
 
 def test_every_registered_calculator_declares_branches():
     calcs = _all_calcs()
-    assert len(calcs) == 18
+    assert len(calcs) == 19
     for c in calcs:
         b = c.branches_needed()
         assert isinstance(b, list) and b, c.type_name
@@ -1030,7 +1030,7 @@ class _RecordingSBruce(_StubSBruce):
     "minerva_3dqelike_me",
     "flux_horn_current", "flux_horn_nightmare", "flux_hadron_production",
     "osc_sterile_ic2024", "osc_sterile_ic2024_unfolded", "ccqe_xsec_corr",
-    "ar23_to_ar25_pmiss",
+    "ar23_to_ar25_pmiss", "flux_waking_nightmare",
 ])
 def test_compute_reads_only_declared_branches(type_name):
     """The anti-drift test: what compute() loads must be what it declares.
@@ -1094,7 +1094,7 @@ def test_check_branches_reports_missing_in_declared_order():
 
 
 def test_check_branches_cvwgt_blocks_nearly_everything():
-    """cvwgt is read by every calculator except the eleven that need no
+    """cvwgt is read by every calculator except the twelve that need no
     per-file normalization or W-tercile population."""
     from fakedata.calculator import blocked, check_branches
 
@@ -1104,7 +1104,8 @@ def test_check_branches_cvwgt_blocks_nearly_everything():
                         "qe_zexp_mva_to_lqcd", "flux_horn_current",
                         "flux_horn_nightmare", "flux_hadron_production",
                         "osc_sterile_ic2024", "osc_sterile_ic2024_unfolded",
-                        "ccqe_xsec_corr", "mec_bdt", "ar23_to_ar25_pmiss"}
+                        "ccqe_xsec_corr", "mec_bdt", "ar23_to_ar25_pmiss",
+                        "flux_waking_nightmare"}
     assert len(blocked(report)) == 7
 
 
@@ -1118,7 +1119,7 @@ def test_format_branch_report_names_branches_and_calculators():
     assert "MISSING" in txt
     assert "genie_prefsi_n_px" in txt and "true_cpi_p" in txt
     assert "qe_zexp_mva_to_lqcd" in txt
-    assert "blocked calculators (8 of 18)" in txt
+    assert "blocked calculators (8 of 19)" in txt
     assert "/some/file.root" in txt
 
     ok = format_branch_report(check_branches(_full_branch_stub(), calcs), "f")
@@ -1813,3 +1814,51 @@ def test_ar23_to_ar25_pmiss_real_table_is_shape_only():
             np.round(h["pmiss_lo"][win], 3), np.round(edges[:-1], 3)))
         ww = w_nu if pr in ("all", "nu") else w_nubar
         assert abs(np.sum(merged / merged.sum() * ww) - 1.0) < 1e-4, pr
+
+
+# --- flux_waking_nightmare ---------------------------------------------------
+
+def _wake_stub(pdg, E, baseline):
+    return _StubSBruce({
+        "true_pdg": np.asarray(pdg, dtype=np.int32),
+        "true_E": np.asarray(E, dtype=np.float32),
+        "baseline": np.asarray(baseline, dtype=np.float32)})
+
+
+def test_waking_nightmare_table_is_june_ratio():
+    from fakedata.calculators.flux import load_waking_nightmare
+
+    edges, w = load_waking_nightmare()
+    np.testing.assert_allclose(edges, [0.2, 0.4, 0.6, 0.8, 1.0, 1.25, 1.5])
+    np.testing.assert_allclose(
+        w, 1 + np.array([-0.09, -0.07, 0.0, 0.91, 1.45, 1.14]) / 100)
+
+
+def test_waking_nightmare_icarus_bins_and_clamp():
+    from fakedata.calculator import REGISTRY
+
+    E = [0.05, 0.3, 0.5, 0.7, 0.9, 1.1, 1.3, 4.0, 0.2, 1.0]
+    sb = _wake_stub([14] * 9 + [-14], E, [580.0] * 10)
+    w = REGISTRY["flux_waking_nightmare"]().compute(sb)[
+        "fdwgt_flux_waking_nightmare"]
+    r = np.array([-0.09, -0.09, -0.07, 0.0, 0.91, 1.45, 1.14, 1.14,
+                  -0.09, 1.45])
+    np.testing.assert_allclose(w, 1 + r / 100)
+
+
+def test_waking_nightmare_domain():
+    """SBND, nu_e, no truth and unfilled baseline -> exactly 1."""
+    from fakedata.calculator import REGISTRY
+
+    sb = _wake_stub(
+        pdg=[14, -14, 12, -12, -1, 14, 14, 14],
+        E=[1.1, 1.1, 1.1, 1.1, -999.0, -999.0, 1.1, 1.1],
+        baseline=[110.0, 95.0, 580.0, 580.0, -999.0, 580.0, -999.0, 300.0])
+    calc = REGISTRY["flux_waking_nightmare"]()
+    assert calc.branches_needed() == ["true_pdg", "true_E", "baseline"]
+    w = calc.compute(sb)["fdwgt_flux_waking_nightmare"]
+    np.testing.assert_array_equal(w, np.ones(8))
+    w_all = REGISTRY["flux_waking_nightmare"](
+        flavors=[14, -14, 12, -12]).compute(sb)["fdwgt_flux_waking_nightmare"]
+    np.testing.assert_allclose(w_all[2:4], 1.0145)
+    assert np.all(w_all[[0, 1, 4, 5, 6, 7]] == 1.0)

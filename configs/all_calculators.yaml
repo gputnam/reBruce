@@ -33,3 +33,6 @@ calculators:
   - type: flux_hadron_production  # SW pi+ universe 387, (E_nu, |p|, theta) map
   - type: flux_horn_current       # 174 -> 171.5 kA; nu_mu / nu_mu-bar only
   - type: flux_horn_nightmare     # 175.5 kA + 1% target current; nu_mu / nu_mu-bar only
+  # beam position + spill width, June: SBND 1, ICARUS x (1 + June R_SBND/R_ICARUS - 1)
+  # by true E_nu; reads only true_pdg / true_E / baseline, so runs on schema 20
+  - type: flux_waking_nightmare   # nu_mu / nu_mu-bar only

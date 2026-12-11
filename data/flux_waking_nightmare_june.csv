@@ -1,0 +1,11 @@
+# BNB beam position + spill width ("waking nightmare"), June period: R_SBND/R_ICARUS - 1 [%], G4BNB nu_mu, +- jackknife stat error
+# R = Phi(actual beam: multiwire position + spill width) / Phi(reference: centered, anchor-week width), 48.7M protons (zoom_total_dump.txt)
+# E_nu in GeV, bins [e_lo, e_hi); flux_waking_nightmare weight = 1 + ratio_minus_1_pct/100 on ICARUS, edge bins below/above the range; SBND = 1
+# 0.2-3 GeV integrated value: +0.22 +- 0.03 %
+e_lo,e_hi,ratio_minus_1_pct,err_pct
+0.20,0.40,-0.09,0.06
+0.40,0.60,-0.07,0.10
+0.60,0.80,-0.00,0.14
+0.80,1.00,+0.91,0.18
+1.00,1.25,+1.45,0.21
+1.25,1.50,+1.14,0.22

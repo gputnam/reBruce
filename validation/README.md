@@ -25,6 +25,7 @@ A FAIL is a finding to read, not a crash: no physics check aborts a script.
 | `xsec_meas/` | `ub_cc1p0pi`, `ub_cc2p0pi`, `ub_ccpi`, `t2k_nc1pi`: bin and W-mode closure; signal definition vs the AR23 table builders; frame; `divide_out_ff`. |
 | `minerva_3dqelike/` | 3D lookup and p_z-marginalization closure; signal audit; frame migrations. Also `minerva_3dqelike_le` / `_me`: closure in their own p_z frames and comparison against the BNB-extrapolated weight (`beams_*`, `beam_scatter_*`, yield table). |
 | `ar23_to_ar25_pmiss/` | `ar23_to_ar25_pmiss`: domain; independent table lookup; CC QE yield below 0.3 GeV/c conserved; selected-sample `genie_pmiss` shape vs the standalone GENIE AR23 sample, and the weighted shape vs GENIE AR25, per merged table bin. |
+| `flux_waking_nightmare/` | `flux_waking_nightmare`: detector split from `baseline` vs file name; SBND all 1; ICARUS domain, independent table lookup, per-bin weighted/nominal = 1 + r/100; true E_nu spectrum. |
 | `osc_sterile/` | Both osc calculators: units; fixed 110 m vs per-event `baseline`; unfolded table vs the direct ratio. |
 
 Every new calculator should add a `validation/<name>/validate_<name>.py` here, as well as unit tests in `tests/test_units.py`. See "Writing a new calculator" in the top-level README.

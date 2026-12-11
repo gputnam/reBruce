@@ -46,7 +46,8 @@ ALL_CALCS = ["fdwgt_mec_bdt", "fdwgt_qe_zexp_mva_to_lqcd",
                             "fdwgt_osc_ic2024_dm2hi",
                             "fdwgt_osc_ic2024_unf_dm2lo",
                             "fdwgt_osc_ic2024_unf_bestfit",
-                            "fdwgt_osc_ic2024_unf_dm2hi"]
+                            "fdwgt_osc_ic2024_unf_dm2hi",
+                            "fdwgt_flux_waking_nightmare"]
 FLUX_CALCS = ["fdwgt_flux_hadprod_sw_piplus_u387", "fdwgt_flux_horn_171p5kA",
               "fdwgt_flux_horn_nightmare"]
 
@@ -55,8 +56,11 @@ def _short(branch):
     """5-char column label for the coverage table."""
     parts = branch.split("_")
     if parts[1] == "flux":
-        # hadpr, horn (171.5 kA) and night (horn nightmare)
-        return (parts[-1] if parts[-1] == "nightmare" else parts[2])[:5]
+        # hadpr, horn (171.5 kA), night (horn nightmare), wakin (waking
+        # nightmare)
+        if parts[2] == "horn" and parts[-1] == "nightmare":
+            return "night"
+        return parts[2][:5]
     if parts[-2] == "unf":
         # unfolded osc points: u + point (udm2l, ubest, udm2h)
         return ("u" + parts[-1])[:5]

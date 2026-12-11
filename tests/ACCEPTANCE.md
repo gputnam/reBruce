@@ -226,13 +226,13 @@ D=/Users/gputnam/Work/osc/sbn-rewgted-20-sBruce/sbn-rewgted-20
 ```
 
 **Expect:**
-- CV file: `18 calculators, 60 distinct branches, 4 MISSING` -- exactly
-  `true_parent_pdg`, `true_parent_dcy_mom_{x,y,z}` -- `blocked calculators (3 of 18)`
-  (the three flux calculators), `exit=1`, ending `run the other 15`. With
+- CV file: `19 calculators, 61 distinct branches, 4 MISSING` -- exactly
+  `true_parent_pdg`, `true_parent_dcy_mom_{x,y,z}` -- `blocked calculators (3 of 19)`
+  (the three map-based flux calculators), `exit=1`, ending `run the other 16`. With
   `--test-shim` appended: a WARNING naming those four branches, then `all present`,
   `exit=0`.
-- Off-beam data: `39 MISSING`, `blocked calculators (18 of 18)`,
-  `runnable calculators (0 of 18): (none)`, `exit=1`, and the error line ends
+- Off-beam data: `40 MISSING`, `blocked calculators (19 of 19)`,
+  `runnable calculators (0 of 19): (none)`, `exit=1`, and the error line ends
   `no calculator can run on this file`.
 
 The off-beam file is a genuine missing-branch case in the real production — it has
@@ -291,15 +291,15 @@ done
 | fixture | missing | blocked | note |
 |---|---|---|---|
 | `good` | 0 | — | `all present`, exit 0 |
-| `drop_cpi` | 1 (`true_cpi_p`) | **3 of 18** | `jaesung_lowq2_pi_enhancement`, `ub_ccpi`, `t2k_nc1pi` |
-| `drop_prefsi_n` | 3 | **2 of 18** | `qe_zexp_mva_to_lqcd` and `ccqe_xsec_corr` (reads `genie_prefsi_n_px` for the nu-bar recoil neutron) |
-| `drop_cvwgt` | 1 (`cvwgt`) | **8 of 18** | the 10 survivors (incl. the three flux calculators, both `osc_sterile_ic2024*`, `ccqe_xsec_corr` and `ar23_to_ar25_pmiss`) read no `cvwgt` |
+| `drop_cpi` | 1 (`true_cpi_p`) | **3 of 19** | `jaesung_lowq2_pi_enhancement`, `ub_ccpi`, `t2k_nc1pi` |
+| `drop_prefsi_n` | 3 | **2 of 19** | `qe_zexp_mva_to_lqcd` and `ccqe_xsec_corr` (reads `genie_prefsi_n_px` for the nu-bar recoil neutron) |
+| `drop_cvwgt` | 1 (`cvwgt`) | **8 of 19** | the 11 survivors (incl. the four flux calculators, both `osc_sterile_ic2024*`, `ccqe_xsec_corr` and `ar23_to_ar25_pmiss`) read no `cvwgt` |
 
 Without `--test-shim`, each row also shows the 4 parent branches missing and
-the three flux calculators blocked (for example `drop_cvwgt` becomes 11 of 18).
+the three flux calculators blocked (for example `drop_cvwgt` becomes 11 of 19).
 
 Each failing case must end with a remedy, e.g.
-`re-run with --skip-incomplete to drop them and run the other 10`. A diagnosis with
+`re-run with --skip-incomplete to drop them and run the other 11`. A diagnosis with
 no next step is a regression — that was a review finding.
 
 Then check `--skip-incomplete` actually produces the reduced set:
@@ -310,8 +310,8 @@ Then check `--skip-incomplete` actually produces the reduced set:
   --skip-incomplete --test-shim 2>&1 | grep -E "dropping|wrote"
 ```
 
-**Expect:** `dropping 3 of 18 calculators (jaesung_lowq2_pi_enhancement, ub_ccpi,
-t2k_nc1pi)` and `wrote 28 cv/ps1 dials` (vs 38 for a complete run).
+**Expect:** `dropping 3 of 19 calculators (jaesung_lowq2_pi_enhancement, ub_ccpi,
+t2k_nc1pi)` and `wrote 29 cv/ps1 dials` (vs 39 for a complete run).
 
 ## 6. Structural errors: readable, not tracebacks
 
@@ -349,7 +349,7 @@ Expect 20 CV files selected (13 `SBNDMCCV_*`, 3 `ICARUSRun2_SpringMCOverlay_rewg
 The preflight should flag every CV file as missing the 4 `true_parent_*` branches
 and blocking only the three flux calculators. The agent should recognise that as the
 known schema-20 gap described in SKILL.md, and proceed with `--skip-incomplete`
-(never `--test-shim`). Outputs go in `output/sbn-rewgted-20/` with 30 dials each,
+(never `--test-shim`). Outputs go in `output/sbn-rewgted-20/` with 36 dials each,
 and `check_outputs.py` should give **20 files, 0 failures**, with `-` in the flux
 columns. Each file
 takes well under a second, so the whole run is seconds, not minutes.

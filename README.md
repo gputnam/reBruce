@@ -142,6 +142,9 @@ calculators:
     flavors: [14, -14]                      # default: nu_mu, nu_mu-bar only
   - type: flux_horn_nightmare               # 175.5 kA + 1% target current
     flavors: [14, -14]                      # default: nu_mu, nu_mu-bar only
+  - type: flux_waking_nightmare             # June beam position + width: ICARUS only
+    flavors: [14, -14]                      # default: nu_mu, nu_mu-bar only
+    icarus_min_baseline_m: 300              # default: baseline > 300 m is ICARUS
   - type: osc_sterile_ic2024                # 3 branches: _dm2lo/_bestfit/_dm2hi
     points: [dm2lo, bestfit, dm2hi]         # default: all three
     baseline_km: 0.110                      # default: SBND, for every file
@@ -700,6 +703,32 @@ constructor options, so another schema can be mapped in the config:
 **sBruce schema 20 has none of the four parent branches** (see
 MISSING_INFO.md). On those files the flux calculators are blocked by the
 preflight, and run only under `--test-shim`.
+
+### `flux_waking_nightmare` -> branch `fdwgt_flux_waking_nightmare`
+
+The far/near flux change from the BNB **beam position and spill width** in
+the **June** period (G4BNB nu_mu; R = flux for the actual beam, from the
+multiwire position and the spill width, over a centered beam with the
+anchor-week width; 48.7M protons, jackknife stat errors). SBND is left
+unchanged (weight 1). ICARUS nu_mu and nu_mu-bar are scaled up by the
+measured `R_SBND/R_ICARUS - 1` (r, in %), so `w = 1 + r/100` by true E_nu:
+
+| E_nu (GeV) | 0.2-0.4 | 0.4-0.6 | 0.6-0.8 | 0.8-1.0 | 1.0-1.25 | 1.25-1.5 |
+|---|---|---|---|---|---|---|
+| r (%) | -0.09 +- 0.06 | -0.07 +- 0.10 | -0.00 +- 0.14 | +0.91 +- 0.18 | +1.45 +- 0.21 | +1.14 +- 0.22 |
+
+The 0.2-3 GeV integrated value is +0.22 +- 0.03 %. Below 0.2 GeV the
+0.2-0.4 bin is used, and above 1.5 GeV the 1.25-1.5 bin. nu_e and nu_e-bar
+get 1 by default (`flavors`), because the table is for nu_mu. The table is
+`data/flux_waking_nightmare_june.csv`.
+
+The detector is read from the per-event `baseline` branch (metres): an
+event is ICARUS if `baseline > icarus_min_baseline_m` (300 m). On the
+sbn-rewgted-20 CV files SBND spans 77-132 m and ICARUS 537-604 m. An
+unfilled `baseline` or `true_E` gets 1. It reads only `true_pdg`, `true_E`
+and `baseline` (all options: `pdg_branch`, `energy_branch`,
+`baseline_branch`), so unlike the map-based flux calculators it runs on
+sBruce schema 20 without `--test-shim`.
 
 ### `osc_sterile_ic2024` -> branches `fdwgt_osc_ic2024_{dm2lo,bestfit,dm2hi}`
 

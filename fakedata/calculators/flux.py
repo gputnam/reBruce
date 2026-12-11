@@ -30,6 +30,18 @@ Both weights are looked up in maps binned in the neutrino's flux ancestry
       shift: the nu_mu / pi+ weights average ~0.8, so this is a large
       normalization change as well as a shape change.
 
+  flux_waking_nightmare   BNB beam position + spill width, June period:
+      SBND unchanged; ICARUS nu_mu / nu_mu-bar scaled by the measured
+      far/near flux ratio change, w = 1 + r(E_nu)/100 with r the June
+      R_SBND/R_ICARUS - 1 [%] (data/flux_waking_nightmare_june.csv, six
+      E_nu bins 0.2-1.5 GeV; edge bins below / above the range):
+          0.2-0.4 -0.09   0.4-0.6 -0.07   0.6-0.8 -0.00
+          0.8-1.0 +0.91   1.0-1.25 +1.45  1.25-1.5 +1.14
+      The detector is read from the per-event `baseline` branch (metres;
+      SBND 77-132, ICARUS 537-604): ICARUS is baseline > 300 m. Needs only
+      true_pdg, true_E and baseline -- no flux ancestry, so it runs on
+      sBruce schema 20 without --test-shim. Unfilled baseline / E: 1.
+
 Parents with a map: pi+-, K+-, K0L, mu+-. Any other parent, a neutrino
 without truth (cosmic / unmatched slice), and a flavour with no map get
 weight 1.
@@ -60,10 +72,13 @@ branches with defaults (fakedata/shim.py) -- that output is a plumbing
 test, not a flux variation.
 """
 
+import csv
+import os
+
 import numpy as np
 
 from ..calculator import Calculator, register
-from ..fluxmap import (HORN_NIGHTMARE_PATH, HadronProductionMaps,
+from ..fluxmap import (DATA_DIR, HORN_NIGHTMARE_PATH, HadronProductionMaps,
                        HornCurrentMaps)
 from ..sbruce import valid
 
@@ -156,4 +171,58 @@ class FluxHadronProduction(_FluxCalculator):
             a["energy_branch"][mask], a["parent_px_branch"][mask],
             a["parent_py_branch"][mask], a["parent_pz_branch"][mask])
         self.report_coverage(self.branch, mask & (weights != 1.0), n)
+        return {self.branch: weights}
+
+
+WAKING_NIGHTMARE_PATH = os.path.join(DATA_DIR,
+                                     "flux_waking_nightmare_june.csv")
+
+
+def load_waking_nightmare(path=None):
+    """(bin edges [GeV], per-bin ICARUS weight 1 + r/100) from the CSV."""
+    with open(path or WAKING_NIGHTMARE_PATH) as f:
+        rows = list(csv.DictReader(l for l in f if not l.startswith("#")))
+    lo = np.array([float(r["e_lo"]) for r in rows])
+    hi = np.array([float(r["e_hi"]) for r in rows])
+    if not np.allclose(lo[1:], hi[:-1]):
+        raise ValueError("flux_waking_nightmare table bins are not contiguous")
+    r = np.array([float(r["ratio_minus_1_pct"]) for r in rows])
+    return np.append(lo, hi[-1]), 1.0 + r / 100.0
+
+
+@register("flux_waking_nightmare")
+class FluxWakingNightmare(Calculator):
+    """SBND unchanged; ICARUS scaled by the June R_SBND/R_ICARUS ratio."""
+
+    def __init__(self, branch="fdwgt_flux_waking_nightmare", table=None,
+                 flavors=(14, -14), icarus_min_baseline_m=300.0,
+                 pdg_branch="true_pdg", energy_branch="true_E",
+                 baseline_branch="baseline"):
+        self.branch = branch
+        self.flavors = [int(f) for f in flavors]
+        self.icarus_min_baseline_m = float(icarus_min_baseline_m)
+        self.pdg_branch = pdg_branch
+        self.energy_branch = energy_branch
+        self.baseline_branch = baseline_branch
+        self.edges, self.bin_weights = load_waking_nightmare(table)
+
+    def branches_needed(self):
+        return [self.pdg_branch, self.energy_branch, self.baseline_branch]
+
+    def weight(self, e):
+        """ICARUS weight at true E_nu [GeV]; edge bins outside the table."""
+        i = np.searchsorted(self.edges, e, side="right") - 1
+        return self.bin_weights[np.clip(i, 0, len(self.bin_weights) - 1)]
+
+    def compute(self, sbruce):
+        a = sbruce.arrays(self.branches_needed())
+        e = a[self.energy_branch]
+        base = a[self.baseline_branch]
+        n = sbruce.n_entries
+        mask = valid(e, base) & np.isfinite(e) & np.isfinite(base)
+        mask &= np.isin(a[self.pdg_branch], self.flavors)
+        mask &= base > self.icarus_min_baseline_m
+        weights = self.ones(n)
+        weights[mask] = self.weight(e[mask])
+        self.report_coverage(self.branch, mask, n)
         return {self.branch: weights}
