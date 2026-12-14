@@ -27,6 +27,12 @@ calculators:
   # full SBND CV migration matrix; table built offline by
   # scripts/build_osc_ic2024_unfolded.py); nu_mu / nu_mu-bar, all files
   - type: osc_sterile_ic2024_unfolded  # 3 branches: _unf_{dm2lo,bestfit,dm2hi}
+  # the same three points, as the ICARUS GUMPLE three-bin signal-box offset
+  # {1p dp<0.3, 1p 0.3-0.6, Mp dp<0.6} unfolded onto TRUE categories (protons
+  # > 50 MeV KE, true_delp_psum50) + "other"; table built offline by
+  # scripts/build_osc_ic2024_sb3bin.py; every event, all files. Needs sBruce
+  # >= rewgted-25 (true_delp_psum50): use --skip-incomplete on schema 20
+  - type: osc_sterile_ic2024_sb3bin  # 3 branches: _sb3_{dm2lo,bestfit,dm2hi}
   # flux variations: need the true_parent_* flux-ancestry branches, absent
   # from sBruce schema 20 (run those files with --skip-incomplete, or with
   # --test-shim to exercise the code on non-physical defaults)

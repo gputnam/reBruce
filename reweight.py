@@ -92,6 +92,14 @@ Post-FSI final-state truth (momentum-ordered) [GeV], -999 when unfilled:
     true_g_p                            leading true photon momentum (= energy;
                                         SPP photon veto)
     true_np, true_npi, true_npi0        final-state particle counts
+    true_delp_psum50                    TKI del_p [GeV/c] of the true muon and
+                                        the summed system of every true proton
+                                        with KE > 50 MeV (sBruce >= rewgted-25).
+                                        With true_pdg, true_isnc, true_p_p and
+                                        true_p2_p (the proton count above
+                                        50 MeV) it sets the true three-bin
+                                        signal-box category read by
+                                        osc_sterile_ic2024_sb3bin
 
 Flux ancestry (flux_horn_current, flux_horn_nightmare,
 flux_hadron_production) -- NOT in sBruce schema 20; see MISSING_INFO.md.

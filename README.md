@@ -150,6 +150,8 @@ calculators:
     baseline_km: 0.110                      # default: SBND, for every file
   - type: osc_sterile_ic2024_unfolded       # 3 branches: _unf_{dm2lo,bestfit,dm2hi}
     points: [dm2lo, bestfit, dm2hi]         # default: all three
+  - type: osc_sterile_ic2024_sb3bin         # 3 branches: _sb3_{dm2lo,bestfit,dm2hi}
+    points: [dm2lo, bestfit, dm2hi]         # default: all three; needs sBruce >= rewgted-25
 ```
 
 Each calculator declares the `SelectedEvents` branches it reads in
@@ -838,6 +840,75 @@ On `sbn-rewgted-20` the cvwgt-weighted mean weights are:
 
 [ic2024]: https://doi.org/10.1103/PhysRevLett.133.201804
 
+### `osc_sterile_ic2024_sb3bin` -> branches `fdwgt_osc_ic2024_sb3_{dm2lo,bestfit,dm2hi}`
+
+The same three IceCube points, expressed as a weight on **true signal-box
+categories**: the true-variable reweighting that reproduces the oscillation's
+effect on the ICARUS GUMPLE **three-bin signal box**, {1p δp < 0.3,
+1p 0.3 ≤ δp < 0.6, Mp δp < 0.6} at `PID 1p+Mp lt06dp` (cafpyana
+`mcdata_comparison_gumple.sb3bin` / `mcdata_constraint_gumple.SB3_CUT`).
+
+**True categories** (`osc_sterile.sb3_true_category`, shared by the build and
+the calculator). The proton identification threshold is 50 MeV KE.
+
+| category | definition |
+|---|---|
+| `1p_lodp` | ν_μ / ν̄_μ CC, exactly one proton above 50 MeV, `true_delp_psum50` < 0.3 GeV/c |
+| `1p_hidp` | ν_μ / ν̄_μ CC, exactly one proton above 50 MeV, 0.3 ≤ `true_delp_psum50` < 0.6 |
+| `Mp` | ν_μ / ν̄_μ CC, two or more protons above 50 MeV, `true_delp_psum50` < 0.6 |
+| `other` | everything else: NC, ν_e, 0p, δp ≥ 0.6, no truth neutrino, unfilled δp |
+
+`true_delp_psum50` is the TKI δp of the true muon and the summed system of
+*every* true proton above 50 MeV. The proton count needs only the leading and
+subleading true protons (`true_p_p`, `true_p2_p`, momentum-ordered).
+
+**How the table is built** (offline, `scripts/build_osc_ic2024_sb3bin.py`):
+1. The ICARUS Run 2 + Run 4 CV MC and dirt of `sbn-rewgted-29` are loaded
+   with the cafpyana GUMPLE loader. The stage cuts are built exactly as
+   `mdc.prepare_detector` builds them. **No data is loaded.** Each sample is
+   weighted `cvwgt × 1e20 / its POT`.
+2. At `SB3_CUT`: the reco three-bin spectrum, null and oscillated. The
+   oscillation is evaluated at each event's own `baseline` and `true_E`, for
+   ν_μ / ν̄_μ CC and NC.
+3. D'Agostini unfolding (`fakedata/unfold.py`; prior = MC truth; 50
+   iterations) through the 3 × 4 migration matrix N[reco bin, true category].
+   The weight per category is unfolded / null truth. It is **absolute**: it
+   carries the rate change, not only the shape. The refold closure is
+   < 1e-9 at 50 iterations, and the weights are stable from about 20.
+
+```bash
+PY=/Users/gputnam-local/Work/fitter/env/bin/python    # any python that imports the cafpyana gump code
+$PY scripts/build_osc_ic2024_sb3bin.py --load         # MC-only load -> output/sb3bin_build/*.npz
+$PY scripts/build_osc_ic2024_sb3bin.py --write        # unfold, write the table, draw the plots
+./venv/bin/python scripts/build_osc_ic2024_sb3bin.py --check   # numpy + matplotlib only
+```
+
+The build also draws **MC-only** plots of the reco three-bin spectrum for
+SBND, ICARUS Run 2 and ICARUS Run 4 (`validation/plots/osc_sterile_sb3bin_build/`):
+null vs the exact oscillation vs the fake-data weight, area-normalized, with
+the absolute and the shape ratio to null. No ICARUS POT or data appears.
+
+Table (columns `1p_lodp`, `1p_hidp`, `Mp`, `other`):
+
+| point | `1p_lodp` | `1p_hidp` | `Mp` | `other` |
+|---|---|---|---|---|
+| `dm2lo` | 0.9276 | 0.9156 | 0.8967 | 0.9139 |
+| `bestfit` | 0.9339 | 0.9241 | 0.9254 | 0.9255 |
+| `dm2hi` | 0.9057 | 0.9102 | 0.9082 | 0.9094 |
+
+At ICARUS the three-bin box is mostly a 7-10% rate change. Its shape moves by
+about 2% at `dm2lo` (Mp relative to 1p δp < 0.3) and by less than 1% at
+`bestfit` and `dm2hi`.
+
+**Run time:** reads `true_pdg`, `true_isnc`, `true_p_p`, `true_p2_p` and
+`true_delp_psum50`. **Every event of every file** (SBND and ICARUS alike, any
+flavour) gets the weight of its true category, so `other` events are
+reweighted too. sBruce schema 20 lacks `true_delp_psum50`: the preflight
+blocks the calculator there, and `--skip-incomplete` drops it.
+
+**Options:** `points` (a list of labels); `ke_threshold_gev` (must be 0.05,
+the value the table was built at); and the five branch names.
+
 ## Weight clip
 
 Every produced weight branch is clipped to the module-level configuration
@@ -916,7 +987,8 @@ data/                  BDT model, measurement weight tables, flux and CCQE
                        (provenance in data/README.md)
 configs/               example configs
 scripts/               offline builders of the data/ tables and the
-                       hard-coded osc_sterile_ic2024_unfolded table
+                       hard-coded osc_sterile_ic2024_unfolded and
+                       osc_sterile_ic2024_sb3bin tables
 AR23_AR25_pmiss/       GENIE AR23/AR25 samples behind ar23_to_ar25_pmiss
                        (job scripts, provenance, histograms, plot)
 tests/                 pytest unit tests

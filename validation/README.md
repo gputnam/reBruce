@@ -26,7 +26,7 @@ A FAIL is a finding to read, not a crash: no physics check aborts a script.
 | `minerva_3dqelike/` | 3D lookup and p_z-marginalization closure; signal audit; frame migrations. Also `minerva_3dqelike_le` / `_me`: closure in their own p_z frames and comparison against the BNB-extrapolated weight (`beams_*`, `beam_scatter_*`, yield table). |
 | `ar23_to_ar25_pmiss/` | `ar23_to_ar25_pmiss`: domain; independent table lookup; CC QE yield below 0.3 GeV/c conserved; selected-sample `genie_pmiss` shape vs the standalone GENIE AR23 sample, and the weighted shape vs GENIE AR25, per merged table bin. |
 | `flux_waking_nightmare/` | `flux_waking_nightmare`: detector split from `baseline` vs file name; SBND all 1; ICARUS domain, independent table lookup, per-bin weighted/nominal = 1 + r/100; true E_nu spectrum. |
-| `osc_sterile/` | Both osc calculators: units; fixed 110 m vs per-event `baseline`; unfolded table vs the direct ratio. |
+| `osc_sterile/` | `osc_sterile_ic2024` and `_unfolded`: units; fixed 110 m vs per-event `baseline`; unfolded table vs the direct ratio. `validate_osc_sb3bin.py` (`osc_sterile_ic2024_sb3bin`, on the sbn-rewgted-25 GUMP + MAPLEMP files): independent category + table lookup; 50 MeV proton count vs `true_delp_psum50`; true categories per reco channel; reco three-bin closure against the exact oscillation. |
 
 Every new calculator should add a `validation/<name>/validate_<name>.py` here, as well as unit tests in `tests/test_units.py`. See "Writing a new calculator" in the top-level README.
 

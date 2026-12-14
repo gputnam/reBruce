@@ -961,7 +961,7 @@ def _full_branch_stub(n=8, **overrides):
 
 def test_every_registered_calculator_declares_branches():
     calcs = _all_calcs()
-    assert len(calcs) == 19
+    assert len(calcs) == 20
     for c in calcs:
         b = c.branches_needed()
         assert isinstance(b, list) and b, c.type_name
@@ -1031,6 +1031,7 @@ class _RecordingSBruce(_StubSBruce):
     "flux_horn_current", "flux_horn_nightmare", "flux_hadron_production",
     "osc_sterile_ic2024", "osc_sterile_ic2024_unfolded", "ccqe_xsec_corr",
     "ar23_to_ar25_pmiss", "flux_waking_nightmare",
+    "osc_sterile_ic2024_sb3bin",
 ])
 def test_compute_reads_only_declared_branches(type_name):
     """The anti-drift test: what compute() loads must be what it declares.
@@ -1094,7 +1095,7 @@ def test_check_branches_reports_missing_in_declared_order():
 
 
 def test_check_branches_cvwgt_blocks_nearly_everything():
-    """cvwgt is read by every calculator except the twelve that need no
+    """cvwgt is read by every calculator except the thirteen that need no
     per-file normalization or W-tercile population."""
     from fakedata.calculator import blocked, check_branches
 
@@ -1105,7 +1106,7 @@ def test_check_branches_cvwgt_blocks_nearly_everything():
                         "flux_horn_nightmare", "flux_hadron_production",
                         "osc_sterile_ic2024", "osc_sterile_ic2024_unfolded",
                         "ccqe_xsec_corr", "mec_bdt", "ar23_to_ar25_pmiss",
-                        "flux_waking_nightmare"}
+                        "flux_waking_nightmare", "osc_sterile_ic2024_sb3bin"}
     assert len(blocked(report)) == 7
 
 
@@ -1119,7 +1120,7 @@ def test_format_branch_report_names_branches_and_calculators():
     assert "MISSING" in txt
     assert "genie_prefsi_n_px" in txt and "true_cpi_p" in txt
     assert "qe_zexp_mva_to_lqcd" in txt
-    assert "blocked calculators (8 of 19)" in txt
+    assert "blocked calculators (8 of 20)" in txt
     assert "/some/file.root" in txt
 
     ok = format_branch_report(check_branches(_full_branch_stub(), calcs), "f")
@@ -1576,6 +1577,91 @@ def test_osc_unfolded_points_option():
     assert SterileIceCube2024Unfolded(points=["dm2hi"]).points == ["dm2hi"]
     with pytest.raises(KeyError):
         SterileIceCube2024Unfolded(points=["nope"])
+
+
+def _p_at_ke(ke):
+    """Proton momentum [GeV/c] at kinetic energy ke [GeV]."""
+    m = 0.938272
+    return np.sqrt((ke + m) ** 2 - m ** 2)
+
+
+def test_osc_sb3_true_category_edges():
+    """1p / Mp at a strict 50 MeV KE threshold from the leading and
+    subleading protons; del_p edges at 0.3 and 0.6 belong to the upper bin;
+    NC, nu_e, no-truth, 0p, and unfilled del_p are "other" (3)."""
+    from fakedata.calculators.osc_sterile import sb3_true_category
+
+    hi, lo, at = _p_at_ke(0.2), _p_at_ke(0.03), _p_at_ke(0.05)
+    rows = [  # pdg, isnc, p_lead, p_sub, delp, expected
+        (14, 0, hi, -999.0, 0.1, 0),
+        (-14, 0, hi, lo, 0.29999, 0),      # subleading below threshold -> 1p
+        (14, 0, hi, -999.0, 0.3, 1),       # edge -> upper bin
+        (14, 0, hi, -999.0, 0.59, 1),
+        (14, 0, hi, -999.0, 0.6, 3),       # box edge
+        (14, 0, hi, hi, 0.1, 2),
+        (14, 0, hi, hi, 0.59, 2),
+        (14, 0, hi, hi, 0.6, 3),
+        (14, 0, at * (1 - 1e-6), -999.0, 0.1, 3),   # KE just below 50 MeV: 0p
+        (14, 0, hi, at * (1 - 1e-6), 0.1, 0),       # subleading below: 1p
+        (14, 0, hi, at * (1 + 1e-6), 0.1, 2),       # subleading above: Mp
+        (14, 1, hi, -999.0, 0.1, 3),       # NC
+        (12, 0, hi, -999.0, 0.1, 3),       # nu_e
+        (-1, -128, -999.0, -999.0, -999.0, 3),      # no truth neutrino
+        (14, 0, hi, -999.0, -999.0, 3),    # del_p unfilled
+        (14, 0, hi, -999.0, np.nan, 3),
+        (14, 0, np.nan, np.nan, 0.1, 3),
+    ]
+    a = np.array([r[:5] for r in rows], dtype=np.float64)
+    cat = sb3_true_category(a[:, 0], a[:, 1], a[:, 2], a[:, 3], a[:, 4])
+    np.testing.assert_array_equal(cat, [r[5] for r in rows])
+
+
+def test_osc_sb3_table_shape():
+    from fakedata.calculators.osc_sterile import (POINTS, SB3_CATEGORIES,
+                                                  SB3_N_ITER, SB3_WEIGHTS)
+
+    assert set(SB3_WEIGHTS) == set(POINTS)
+    assert SB3_N_ITER > 0
+    for label, (_, s22) in POINTS.items():
+        w = SB3_WEIGHTS[label]
+        assert w.shape == (len(SB3_CATEGORIES),)
+        # a disappearance: no category above 1, none below 1 - amplitude
+        assert np.all(np.isfinite(w)) and np.all(w <= 1) and np.all(w >= 1 - s22)
+
+
+def test_osc_sb3_lookup_and_scope():
+    """Every event of every file gets the table entry of its true category,
+    whatever its flavour; the baseline branch is never read."""
+    from fakedata.calculators.osc_sterile import (SB3_WEIGHTS,
+                                                  SterileIceCube2024SB3Bin)
+
+    hi = _p_at_ke(0.2)
+    calc = SterileIceCube2024SB3Bin()
+    needed = calc.branches_needed()
+    assert needed == ["true_pdg", "true_isnc", "true_p_p", "true_p2_p",
+                      "true_delp_psum50"]
+    sb = _RecordingSBruce({
+        "true_pdg": np.array([14, 14, -14, 14, 12, -1]),
+        "true_isnc": np.array([0, 0, 0, 1, 0, -128]),
+        "true_p_p": np.array([hi, hi, hi, hi, hi, -999.0]),
+        "true_p2_p": np.array([-999.0, -999.0, hi, -999.0, -999.0, -999.0]),
+        "true_delp_psum50": np.array([0.1, 0.4, 0.2, 0.1, 0.1, -999.0]),
+        "baseline": np.full(6, 600.0)}, needed)
+    out = calc.compute(sb)
+    assert set(out) == {f"fdwgt_osc_ic2024_sb3_{k}" for k in SB3_WEIGHTS}
+    for label, tab in SB3_WEIGHTS.items():
+        np.testing.assert_array_equal(out[f"fdwgt_osc_ic2024_sb3_{label}"],
+                                      tab[[0, 1, 2, 3, 3, 3]])
+
+
+def test_osc_sb3_options():
+    from fakedata.calculators.osc_sterile import SterileIceCube2024SB3Bin
+
+    assert SterileIceCube2024SB3Bin(points=["dm2hi"]).points == ["dm2hi"]
+    with pytest.raises(KeyError):
+        SterileIceCube2024SB3Bin(points=["nope"])
+    with pytest.raises(ValueError):
+        SterileIceCube2024SB3Bin(ke_threshold_gev=0.03)
 
 
 def test_dagostini_fixed_point_and_closure():
